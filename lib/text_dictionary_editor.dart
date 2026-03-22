@@ -5,7 +5,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'ui_dialog_classes.dart';
+import 'common_components/alternate_of_kakidashi.dart';
+import 'common_components/text_editing_dialog.dart';
 
 // 読み方辞書=TextDictionary。実態はbeforeをafterに置換するだk…素晴らしいシステム.
 // すっごい文脈依存なtextDictionaryなる表現が繰り返されている！明日にはきっと理解できない🤯.
@@ -149,9 +150,7 @@ class _TextDictionaryEditPageState extends State<_TextDictionaryEditPage> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    theme: ThemeData(
-      colorScheme: const ColorScheme.light(), // なんでAppBar紫やねん！.
-    ),
+    theme: Theme.of(context),
     //『【Flutter】Androidでフォントが中華フォントになってしまう問題の原因と解決方法』
     localizationsDelegates: const [
       GlobalMaterialLocalizations.delegate,
@@ -257,8 +256,7 @@ class AppBarForTextDictionary extends StatelessWidget implements PreferredSizeWi
 
   @override
   Widget build(BuildContext context) => AppBar(
-    title: const Text('読み方辞書', style: TextStyle(color: Colors.black54)),
-    backgroundColor: Colors.white.withAlpha(230),
+    title: const Text('読み方辞書'),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.only(bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20)),
     ),

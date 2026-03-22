@@ -34,10 +34,10 @@ class SpeakerFavorabilityGauge extends StatelessWidget {
         itemCount: 5, // Rating > itemCountになるとバーが消える🤔.
         itemSize: 20,
         ratingWidget: RatingWidget(
-          full: Icon(Icons.star_rounded, color: Colors.lightGreen.shade400),
+          full: Icon(Icons.star_rounded, color: Theme.of(context).colorScheme.primary),
           half: Icon(
             Icons.star_half_rounded,
-            color: Colors.lightGreen.shade400,
+            color: Theme.of(context).colorScheme.primary,
           ), // 色決めるのムズ！異物感がなく文字より目立たずアイコンにマッチするもの…🤯.
           empty: const Icon(null),
         ),

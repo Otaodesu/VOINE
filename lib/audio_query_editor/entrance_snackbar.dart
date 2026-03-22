@@ -17,11 +17,11 @@ class EditorEntranceBar extends StatelessWidget {
       },
       selectedIndex: EditSheetPageEnum.closePage.id,
       destinations: const <Widget>[
-        NavigationDestination(selectedIcon: Icon(Icons.show_chart), icon: Icon(Icons.show_chart), label: 'アクセント'),
-        NavigationDestination(icon: Icon(Icons.height), label: 'イントネーション'),
-        NavigationDestination(icon: RotatedBox(quarterTurns: 1, child: Icon(Icons.height)), label: '長さ'),
-        NavigationDestination(icon: Icon(Icons.tune), label: '話速/抑揚…'),
-        NavigationDestination(icon: Icon(Icons.close), label: '閉じる'),
+        NavigationDestination(icon: Icon(Icons.show_chart_rounded), label: 'アクセント'),
+        NavigationDestination(icon: Icon(Icons.height_rounded), label: 'ｲﾝﾄﾈｰｼｮﾝ'),
+        NavigationDestination(icon: Icon(Icons.text_rotation_none_rounded), label: '長さ'),
+        NavigationDestination(icon: Icon(Icons.tune_rounded), label: '話速など'),
+        NavigationDestination(icon: Icon(Icons.close_rounded), label: '閉じる'),
       ],
     );
   }

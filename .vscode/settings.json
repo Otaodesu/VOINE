@@ -1,7 +1,10 @@
 {
     "cmake.ignoreCMakeListsMissing": true,
     "cSpell.words": [
+        "moras",
+        "prefs",
         "VOINE",
-        "zrproj"
+        "zrproj",
+        "zunda"
     ]
 }

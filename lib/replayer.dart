@@ -4,41 +4,40 @@ import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:just_audio/just_audio.dart';
 
-import 'synthesizer/voicevox_controller.dart' show navigateWavCache;
+import 'function.dart';
+import 'voicevox_controller.dart' show tryToFindWavCache;
 
-// メッセージ再再生関連を一挙に制御するクラスまた作りかえたった！.
-class AudioReplayManager {
-  AudioReplayManager({required this.returnBorrowedMessage});
+/// ふきだしをタップしたときの生成済みキャッシュからの再再生と連続再生を制御するクラス
+class ChatMessageReplayer {
+  ChatMessageReplayer({required this.returnBorrowedMessage});
 
   /// 連続再生時のふきだし非表示/再表示を「メッセージをこのクラスに貸す/UIに再表示するタイミングで返してもらう」というやり取りで表現してみた
   final Function(types.Message) returnBorrowedMessage; // コールバックで返却する
   final List<types.Message> _holdingMessages = []; // mainの_messagesと同じ順番、つまり末尾から再生、返却する
 
-  List<AudioPlayer> _playerObjects = []; // 単発再生の連打に対応するため複数のプレーヤーインスタンスを格納する🫨.
+  final _player = AudioPlayer();
 
   /// メッセージ単発を再生するメソッド。再生できたらtrueを返す。willWaitで再生完了まで待つ。
-  Future<bool> replayFromMessage(types.TextMessage message, bool willWait) async {
-    if (message.metadata?['query'] == null) {
+  Future<bool> replayFromMessage(types.TextMessage message, {required bool willWait}) async {
+    final audioQuery = extractAudioQuery(message: message);
+    if (audioQuery == null) {
       print('audioQueryがないのでまだ合成していないようです。現場からは以上です。');
       return false;
     }
-
-    final Map<String, dynamic> audioQuery = message.metadata?['query'];
-    final wavCache = await navigateWavCache(audioQuery);
+    final wavCache = await tryToFindWavCache(audioQuery);
 
     if (wavCache == null) {
       return false;
     }
 
-    _playerObjects.add(AudioPlayer()); // 『[flutter]just_audioで音を再生する』.
-    final index = _playerObjects.length - 1; // 連打すると位置がずれるので.last.playとかにしない.
     try {
-      await _playerObjects[index].setAudioSource(AudioSource.file(wavCache.path));
+      await _player.setAudioSource(AudioSource.file(wavCache.path)); // 『[flutter]just_audioで音を再生する』.
 
       if (willWait) {
-        await _playerObjects[index].play();
+        await _player.play();
+        await _player.pause(); // 連続再生のために必要
       } else {
-        unawaited(_playerObjects[index].play()); // 再生完了まで待たない。
+        unawaited(_player.play()); // 再生完了まで待たない。
       }
     } catch (e) {
       print('キャッチ！🤗$eとのことです。現場からは以上です。');
@@ -61,7 +60,7 @@ class AudioReplayManager {
       returnBorrowedMessage(targetMessage);
 
       if (targetMessage is types.TextMessage) {
-        final isStillPlayable = await replayFromMessage(targetMessage, true);
+        final isStillPlayable = await replayFromMessage(targetMessage, willWait: true);
         // ↕️時間経過あり
         if (!isStillPlayable && !wasToastShown) {
           await Fluttertoast.showToast(msg: '🔰ふきだしをタップして音声合成してください');
@@ -75,11 +74,7 @@ class AudioReplayManager {
 
   /// すべてストップするメソッド.
   void stop() {
-    // for-inだとコピーに対する操作になるのでstopが効かない。直接指定するとヨシ😸.
-    for (var i = 0; i < _playerObjects.length; i++) {
-      _playerObjects[i].dispose();
-    }
-    _playerObjects = [];
+    _player.stop();
 
     // 借りたメッセージをすべて返却する
     while (_holdingMessages.isNotEmpty) {

@@ -7,11 +7,22 @@ import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
+
+import 'audio_query_type/audio_query_type.dart';
 
 // 分ける意味ある？🐺
 // →こういう系の処理を固める「その他」な場所にする予定.
 // →こういう系の処理増えてきた.
+
+// URLを入れたらChromeが起動するよ！っていう関数.
+void launchChrome(String targetUrl) async {
+  final url = Uri.parse(targetUrl);
+  if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+    throw Exception('Could not launch $url');
+  }
+}
 
 // テキスト形式でエクスポートするときの内容を作るよ！っていう関数。名前適当すぎやろ.
 String makeText(List<types.Message> messages) {
@@ -44,8 +55,9 @@ List<types.Message> combineMessagesFromJson(String? jsonText, List<types.Message
   var additionalMessages = <types.Message>[];
 
   try {
-    additionalMessages =
-        (jsonDecode(jsonText) as List).map((e) => types.Message.fromJson(e as Map<String, dynamic>)).toList();
+    additionalMessages = (jsonDecode(jsonText) as List)
+        .map((e) => types.Message.fromJson(e as Map<String, dynamic>))
+        .toList();
   } catch (e) {
     print('キャッチ！🤗$eとのことです。なんか見たことあるなこれ。');
     return beforeMessages;
@@ -104,14 +116,16 @@ Future<List<types.Message>> loadDefaultMessagesOrResume() async {
   if (await file.exists()) {
     print('レジューム用ファイルを発見！${file.path}を読み出します');
     final content = await file.readAsString();
-    final restoredMessages =
-        (jsonDecode(content) as List).map((e) => types.Message.fromJson(e as Map<String, dynamic>)).toList();
+    final restoredMessages = (jsonDecode(content) as List)
+        .map((e) => types.Message.fromJson(e as Map<String, dynamic>))
+        .toList();
     return restoredMessages;
   } else {
     // 初回起動時はレジューム用ファイルがない
     final response = await rootBundle.loadString('assets/messages.json');
-    final defaultMessages =
-        (jsonDecode(response) as List).map((e) => types.Message.fromJson(e as Map<String, dynamic>)).toList();
+    final defaultMessages = (jsonDecode(response) as List)
+        .map((e) => types.Message.fromJson(e as Map<String, dynamic>))
+        .toList();
     return defaultMessages;
   }
   // messageのフォーマットに破壊的変更を加えると、文字通り破壊的な結果につながるようになった。インポートもしかり、どんなmessageでも壊れない堅牢な（あるいは無頓着な）実装にしたい。
@@ -150,4 +164,34 @@ Future<File?> pickUserIcon() async {
 
   print('${DateTime.now()}🦊${savedImage.path}に保存しました！');
   return savedImage;
+}
+
+/// types.MessageにAudioQueryを格納する関数。
+types.Message injectAudioQuery({required types.Message message, required AudioQuery audioQuery}) {
+  final asMap = audioQuery.toJson();
+  final updatedMetadata = message.metadata ?? {}; // もとのmetadataを保持👻 nullならnull合体演算子でMapを作成😶.
+  updatedMetadata['query'] = asMap; // キーの変更時は要注意☢.
+  final updatedMessage = message.copyWith(metadata: updatedMetadata);
+  return updatedMessage;
+}
+
+/// types.MessageからAudioQueryを取り出す関数。
+AudioQuery? extractAudioQuery({required types.Message message}) {
+  try {
+    final query = message.metadata?['query']; // キーの変更時は要注意☘.
+    if (query is! Map<String, dynamic>) {
+      return null;
+    }
+    final jsonString = jsonEncode(query); // いったん完全にStringに戻してあげないとうまくいかん…
+    final jsonMap = jsonDecode(jsonString);
+    return AudioQuery.fromJson(jsonMap);
+  } catch (e) {
+    print('🤗AudioQueryのパースができませんでした！ $e');
+    return null;
+  }
+}
+
+/// 話者やセリフを変更したときはmetadataに格納したAudioQueryを削除しないと変更前のwavキャッシュが再生されてしまうのでそれ用の関数。そのうちmetadataを他の用途にも悪用…利用するかもしれないので選択的に消す
+Map<String, dynamic>? removeAudioQueryFromMetadata(Map<String, dynamic>? metadata) {
+  return metadata?.remove('query');
 }

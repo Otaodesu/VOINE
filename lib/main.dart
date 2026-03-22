@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
+import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:http/http.dart' as http;
@@ -16,14 +17,22 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import 'audio_query_editor/audio_query_editor.dart';
-import 'audio_query_editor/audio_query_type.dart';
 import 'audio_query_editor/entrance_snackbar.dart';
+import 'audio_query_type/audio_query_type.dart';
 import 'character_select_sheet/character_select_sheet.dart';
+import 'chat_page_components/app_bar_for_chat.dart';
+import 'chat_page_components/fukidashi_long_press_dialog.dart';
+import 'chat_page_components/hamburger_menu_for_chat.dart';
+import 'chat_page_components/message_rewrite_dialog.dart';
+import 'common_components/alternate_of_kakidashi.dart';
+import 'common_components/text_editing_dialog.dart';
+import 'const/app_theme.dart';
 import 'function.dart';
+import 'message_synthesizer/message_synthesizer.dart'; // これで自作のファイルを行き来できるみたい.
 import 'replayer.dart';
-import 'synthesizer/synthesizer.dart'; // これで自作のファイルを行き来できるみたい.
 import 'text_dictionary_editor.dart';
-import 'ui_dialog_classes.dart';
+import 'voicevox_controller.dart';
+import 'vvm_downloader/confirmation_dialog.dart';
 
 // 真っ赤ならターミナルでflutter pub get.
 
@@ -43,7 +52,7 @@ class MyApp extends StatelessWidget {
       GlobalCupertinoLocalizations.delegate,
     ],
     supportedLocales: const [Locale('ja', 'JP')],
-    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.green)),
+    theme: zundaGreenTheme,
     home: const ChatPage(),
   );
 }
@@ -65,8 +74,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     updatedAt: 3, // これがstyleId😫 スタイル違いも右に表示するにはこれしかなかったんだ…！.
   );
 
-  final _synthesizerChan = Synthesizer(); // 音声合成を担当するシンセサイザーちゃん爆誕。
-  late final AudioReplayManager _playerKun; // 再再生を担当するプレーヤーくんは仮設状態。あとで初期化する。
+  late final VoicevoxFlutterController _voicevoxInstance;
+
+  late final SynthesizerForChat _synthesizerChan; // 音声合成を担当するシンセサイザーちゃん爆誕。
+  late final ChatMessageReplayer _playerKun; // 再再生を担当するプレーヤーくん。あとで初期化する。
 
   @override
   void initState() {
@@ -82,7 +93,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
     WidgetsBinding.instance.addObserver(this); // didChangeAppLifecycleStateのため
 
-    _playerKun = AudioReplayManager(
+    await FlutterDisplayMode.setHighRefreshRate(); // 一部の120fps対応スマホ(CMF Phone 1とか)で60fpsに固定されるバグを解消
+
+    // voicevox_flutterを起動してインスタンスを_synthesizerChanに渡す
+    print('${DateTime.now()}😋VoicevoxFlutterを起動します…');
+    _voicevoxInstance = VoicevoxFlutterController();
+    await _voicevoxInstance.initialize();
+    print('${DateTime.now()}🥰VoicevoxFlutterが起動しました！');
+
+    _synthesizerChan = SynthesizerForChat(voicevoxInstance: _voicevoxInstance);
+
+    _playerKun = ChatMessageReplayer(
       returnBorrowedMessage: (types.Message received) {
         print('😂メッセージID: ${received.id}、おかえり…！');
         _addMessage(received);
@@ -123,42 +144,88 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         continue;
       }
 
-      final targetMessageId = _messages[indexBS].id; // 音声合成している隙にメッセージのindexが変わるかもしれないのでIDで追尾する
+      final targetMessageId = _messages[indexBS].id; // 音声合成している隙にメッセージのindexが変わるかもしれないのでmessageIDで追尾する
 
-      late final Map<String, dynamic> audioQuery; // 💡あとで必ず代入する
+      final AudioQuery? audioQuery; // 音声合成できなかった場合はnullにする
 
-      // メッセージにAudioQueryがすでに格納されている場合はそれを使って生成する。これでzrprojを外部で改造して話速を変えたりできるようになる
-      if (targetMessageBS.metadata?['query'] is Map<String, dynamic>) {
-        audioQuery = targetMessageBS.metadata?['query']; // 👻: もしAudioQuery以外が入っていたらクラッシュするがなんもチェックしてない！
-        await _synthesizerChan.synthesizeFromAudioQuery(
-          query: audioQuery,
+      // メッセージにAudioQueryがすでに格納されている場合はそれを使って生成する
+      final existingQuery = extractAudioQuery(message: targetMessageBS);
+      if (existingQuery is AudioQuery) {
+        final isSuccess = await _synthesizerChan.synthesizeFromAudioQuery(
+          audioQuery: existingQuery,
           speakerId: targetMessageBS.author.updatedAt ?? 3,
           textForDisplay: targetMessageBS.text,
         );
+
+        if (isSuccess) {
+          audioQuery = existingQuery;
+        } else {
+          audioQuery = null;
+        }
       } else {
         audioQuery = await _synthesizerChan.synthesizeFromText(
           text: targetMessageBS.text,
           speakerId: targetMessageBS.author.updatedAt ?? 3,
         );
       }
+
       // ↕音声合成完了までの時間経過あり.
+
+      // 結果を反映させていく
       final indexAS = _messages.indexWhere((element) => element.id == targetMessageId); // AfterSynthesize.
       if (indexAS == -1) {
         print('🤯メッセージが…なくなってる！');
         continue;
       }
 
-      // AudioQueryを.metadataに格納し、合成完了と分かる表示に更新していく.
-      final updatedMetadataAS = _messages[indexAS].metadata ?? {}; // もとのmetadataを保持👻 nullならnull合体演算子でMapを作成😶.
-      updatedMetadataAS['query'] = audioQuery; // キーの変更時は要注意☢.
+      final types.Message updatedMessage;
 
-      final updatedMessageAS = (_messages[indexAS]).copyWith(status: types.Status.sent, metadata: updatedMetadataAS);
+      if (audioQuery is AudioQuery) {
+        final querySavedMessage = injectAudioQuery(message: _messages[indexAS], audioQuery: audioQuery);
+        updatedMessage = (querySavedMessage).copyWith(status: types.Status.sent);
+      } else {
+        // 改造時にチェック: existingQueryの音声合成に失敗したとき、それが失われないようにする
+        updatedMessage = (_messages[indexAS]).copyWith(status: types.Status.error);
+      }
+
       setState(() {
-        _messages[indexAS] = updatedMessageAS;
+        _messages[indexAS] = updatedMessage;
       });
 
-      print('😆$targetMessageIdの音声合成が正常に完了しました!');
-    } // 待ちリストなんていらんかったんや！
+      if (audioQuery == null) {
+        // 音声合成に失敗したということは音声モデルが未ダウンロードということなので、ダウンロード画面に誘導するSnackBarを表示する
+        _showVvmDownloadRecommendationSnackBar(styleId: targetMessageBS.author.updatedAt ?? 3);
+      }
+    }
+  }
+
+  void _showVvmDownloadRecommendationSnackBar({required int styleId}) {
+    // ダウンロードするダイアログを表示する関数を準備しておく
+    Future<void> showVvmDownloader() async {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      await showDialog(
+        context: context,
+        builder: (BuildContext context) {
+          return DownloadConfirmationDialog(styleId: styleId);
+        },
+      );
+    }
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 表示中のSnackBarをいったん閉じて…
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('音声モデルが必要です'),
+            TextButton(
+              onPressed: showVvmDownloader,
+              child: Text('ダウンロードする', style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -186,17 +253,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   // 画面左下の添付ボタンで動き出す関数.
   void _handleAttachmentPressed() {
     showModalBottomSheet(
-      context: context,
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
       isScrollControlled: true,
-      builder:
-          (BuildContext context) => CharacterSelectSheet(
-            onAttachPhotoPressed: _handleImageSelection,
-            onAttachFilePressed: _handleFileSelection,
-            onCharacterPressed: (types.User selectedSpeaker) {
-              _handleCharacterSelection(whoAmI: selectedSpeaker);
-            },
-          ),
+      context: context,
+      builder: (BuildContext context) => CharacterSelectSheet(
+        onAttachPhotoPressed: _handleImageSelection,
+        onAttachFilePressed: _handleFileSelection,
+        onCharacterPressed: (types.User selectedSpeaker) {
+          _handleCharacterSelection(whoAmI: selectedSpeaker);
+        },
+      ),
     );
   }
 
@@ -206,7 +271,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     if (result != null && result.files.single.path != null) {
       final message = types.FileMessage(
         author: _user,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: 0,
         id: const Uuid().v4(),
         mimeType: lookupMimeType(result.files.single.path!),
         name: result.files.single.name,
@@ -227,7 +292,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
       final message = types.ImageMessage(
         author: _user,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: 0,
         height: image.height.toDouble(),
         id: const Uuid().v4(),
         name: result.name,
@@ -250,33 +315,43 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   // AudioQuery編集UIを表示してフィードバックをハンドリングする関数をまとめた関数
   void _letsStartAudioQueryEditor(String targetMessageId) async {
-    // _messagesから編集対象のAudioQueryを取り出す
-    // TODO: このへんまとめて、message全部とIDいれるとAudioQuery?が返ってくるみたいな無敵の関数つくる
+    // _messagesから編集対象のAudioQueryとstyleIDを取り出す
     final targetMessageIndex = _messages.indexWhere((element) => element.id == targetMessageId);
     if (targetMessageIndex == -1) {
       return;
     }
+    final targetMessage = _messages[targetMessageIndex];
 
-    late final AudioQuery initialAudioQuery;
+    final styleId = targetMessage.author.updatedAt;
+    if (styleId == null) {
+      print('🫥誰かわかりませんでした');
+      return;
+    }
 
-    try {
-      final Map<String, dynamic> audioQueryDynamic = _messages[targetMessageIndex].metadata?['query'];
-      initialAudioQuery = AudioQuery.fromJson(audioQueryDynamic);
-    } catch (e) {
-      print('🤗AudioQueryのパースができませんでした！ $e');
+    final initialAudioQuery = extractAudioQuery(message: targetMessage);
+    if (initialAudioQuery == null) {
+      print('🫥AudioQueryがありませんでした');
       return;
     }
 
     // 編集したAudioQueryを反映する関数を準備しておく
     void handleFeedbackWhenDisposed(AudioQuery editedAudioQuery) {
+      if (editedAudioQuery == initialAudioQuery) {
+        print('😑変更がなかったのでそっとじします');
+        return;
+      }
+
       final feedbackMessageIndex = _messages.indexWhere((element) => element.id == targetMessageId);
       if (feedbackMessageIndex == -1) {
         print('🥲反映先のメッセージがなくなってます');
         return;
       }
 
-      final updatedMessage = (_messages[feedbackMessageIndex]).copyWith(status: types.Status.sending);
-      updatedMessage.metadata?['query'] = editedAudioQuery.toJson(); // 葛藤: Daemonが認識できるようにMap<String, Dynamic>に戻す
+      final querySavedMessage = injectAudioQuery(
+        message: _messages[feedbackMessageIndex],
+        audioQuery: editedAudioQuery,
+      );
+      final updatedMessage = querySavedMessage.copyWith(status: types.Status.sending);
 
       // ModalBottomSheetが閉じていく最中にsetStateするとぶっ壊れるため待つ
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -292,19 +367,27 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     void showEditSheetByEnum(EditSheetPageEnum initialPageIndex) {
       showModalBottomSheet(
         isScrollControlled: true,
+        constraints: BoxConstraints(maxWidth: double.infinity), // 横画面でも画面いっぱいに広げる
         context: context,
-        builder:
-            (BuildContext context) => AudioQueryEditor(
-              initialPageIndex: initialPageIndex,
-              initialAudioQuery: initialAudioQuery,
-              onFeedbackWhenDispose: handleFeedbackWhenDisposed,
-            ),
+        builder: (BuildContext context) => AudioQueryEditor(
+          initialPageIndex: initialPageIndex,
+          initialAudioQuery: initialAudioQuery,
+          onFeedbackWhenDispose: handleFeedbackWhenDisposed,
+          voicevoxInstance: _voicevoxInstance,
+          styleId: styleId,
+          onPreviewStarted: () {
+            _playerKun.stop();
+          },
+        ),
       );
     }
 
-    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // いったん表示中のSnackBarを閉じて…
+    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 表示中のSnackBarをいったん閉じて…
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: EditorEntranceBar(onSnackBarButtonPressed: showEditSheetByEnum), padding: EdgeInsets.all(0)),
+      SnackBar(
+        content: EditorEntranceBar(onSnackBarButtonPressed: showEditSheetByEnum),
+        padding: EdgeInsets.all(0),
+      ),
     ); // AudioQuery編集UIへの入口となるSnackBarを表示する
   }
 
@@ -346,7 +429,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     } else if (message is types.TextMessage) {
       print('ふきだしタップを検出。メッセージIDは${message.id}。再再生してみます！');
       _letsStartAudioQueryEditor(message.id);
-      final isWavStillPlayable = await _playerKun.replayFromMessage(message, false); // 再生してみて成否を取得.
+      final isWavStillPlayable = await _playerKun.replayFromMessage(message, willWait: false); // 再生してみて成否を取得.
       if (!isWavStillPlayable) {
         if (message.status == types.Status.sending) {
           await Fluttertoast.showToast(msg: 'まだ合成中です🤔');
@@ -365,6 +448,29 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
   }
 
+  /// ふきだしをダブルタップしたときここが発動
+  void _handleMessageDoubleTap(BuildContext _, types.Message message) async {
+    if (message is! types.TextMessage) {
+      return;
+    }
+    await Future.delayed(Duration(milliseconds: 100)); // 演出。ダイアログの表示が高速すぎてなんか違和感があったため
+    // ignore: use_build_context_synchronously
+    final result = await showMessageRewriteDialog(initialText: message.text, context: context); // ↕時間経過あり
+    if (result == '' || result == message.text) {
+      return;
+    }
+    final updatedMessage = message.copyWith(
+      text: result,
+      id: const Uuid().v4(),
+      status: types.Status.sending,
+      metadata: removeAudioQueryFromMetadata(message.metadata),
+    );
+    final index = _messages.indexWhere((element) => element.id == message.id);
+    setState(() {
+      _messages[index] = updatedMessage; // 見ての通り自動分割してない
+    });
+  }
+
   // ふきだしを長押ししたときここが発動.
   void _handleMessageLongPress(BuildContext _, types.Message message) {
     print('メッセージ${message.id}が長押しされたのを検出しました😎型は${message.runtimeType}です');
@@ -376,18 +482,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
     showDialog<String>(
       context: context,
-      builder:
-          (_) => FukidashiLongPressDialog(
-            // ↕操作するまで時間経過あり。この隙にmessageが書き換わってる可能性（合成完了時など）があるのでUUIDを渡す.
-            onAddMessageBelowPressed: () => _addMessageBelow(message.id),
-            onChangeSpeakerPressed: () => _changeSpeaker(message.id, _user),
-            onDeleteMessagePressed: () => _deleteMessage(message.id),
-            onPlayAllBelow: () => _playAllBelow(message.id),
-            onSynthesizeAllBelow: () => _synthesizeAllBelow(message.id),
-            onMoveMessageUpPressed: () => _moveMessageUp(message.id),
-            onMoveMessageDownPressed: () => _moveMessageDown(message.id),
-            onChangeIconPressed: () => _changeIcon(message.id),
-          ),
+      builder: (_) => FukidashiLongPressDialog(
+        // ↕操作するまで時間経過あり。この隙にmessageが書き換わってる可能性（合成完了時など）があるのでUUIDを渡す.
+        onAddMessageBelowPressed: () => _addMessageBelow(message.id),
+        onChangeSpeakerPressed: () => _changeSpeaker(message.id, _user),
+        onDeleteMessagePressed: () => _deleteMessage(message.id),
+        onPlayAllBelow: () => _playAllBelow(message.id),
+        onSynthesizeAllBelow: () => _synthesizeAllBelow(message.id),
+        onMoveMessageUpPressed: () => _moveMessageUp(message.id),
+        onMoveMessageDownPressed: () => _moveMessageDown(message.id),
+        onChangeIconPressed: () => _changeIcon(message.id),
+      ),
     );
   }
 
@@ -460,7 +565,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       id: const Uuid().v4(),
       author: afterActor,
       status: types.Status.sending,
-      metadata: null, // audioQueryは引き継がない。キャッシュにより変更前の音声が再生されてしまうため😨
+      metadata: removeAudioQueryFromMetadata(
+        _messages[index].metadata,
+      ), // audioQueryは引き継がない。キャッシュにより変更前の音声が再生されてしまうため😨
     );
     setState(() {
       _messages[index] = updatedMessage;
@@ -507,7 +614,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     for (var pickedText in splitTexts) {
       final textMessage = types.TextMessage(
         author: _user,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: 0,
         id: const Uuid().v4(),
         text: pickedText,
         status: types.Status.sending,
@@ -524,7 +631,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     for (var pickedText in splitTexts) {
       final textMessage = types.TextMessage(
         author: _user,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
+        createdAt: 0, // nullだとふきだし同士が連結されない。millisecondsSinceEpochを入れるとdate headerが表示される。ということなので…
         id: const Uuid().v4(),
         text: pickedText,
         status: types.Status.sending,
@@ -556,12 +663,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
     showDialog<String>(
       context: context,
-      builder:
-          (_) => AlternateOfKakidashi(
-            whatYouWantShow: exportingText,
-            whatYouWantSetTitle: 'はいっ、書き出した！🤔',
-            whatWillFileExtensionBe: 'zrproj',
-          ),
+      builder: (_) => AlternateOfKakidashi(
+        whatYouWantShow: exportingText,
+        whatYouWantSetTitle: 'はいっ、書き出した！🤔',
+        whatWillFileExtensionBe: 'zrproj',
+      ),
     );
     // 3MBを超えるような長大プロジェクトの書き出しには2sec～時間がかかる。jsonEncodeは120ms程度だったのでUI処理が大半を占めてそう
     // AlternateOfKakidashiでいきなり表示せず非同期にsetStateするようにすれば高速化するかも。statefulWidgetへの変更が必要なので他のUIを考えたほうが楽かも
@@ -574,12 +680,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     // ↓async関数にする場合if(mounted)が必要になるかも.
     showDialog<String>(
       context: context,
-      builder:
-          (_) => AlternateOfKakidashi(
-            whatYouWantShow: exportingText,
-            whatYouWantSetTitle: 'はいっ、書き出した！🤔',
-            whatWillFileExtensionBe: 'txt',
-          ),
+      builder: (_) => AlternateOfKakidashi(
+        whatYouWantShow: exportingText,
+        whatYouWantSetTitle: 'はいっ、書き出した！🤔',
+        whatWillFileExtensionBe: 'txt',
+      ),
     );
   }
 
@@ -601,14 +706,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void _handleHamburgerPressed() {
     showDialog<String>(
       context: context,
-      builder:
-          (_) => HamburgerMenuForChat(
-            onDeleteAllMessagesPressed: _deleteAllMessages,
-            onExportProjectPressed: _showProjectExportView,
-            onExportAsTextPressed: _showTextExportView,
-            onImportProjectPressed: _letsImportProject,
-            onEditTextDictionaryPressed: () => showDictionaryEditPage(context),
-          ),
+      builder: (_) => HamburgerMenuForChat(
+        onDeleteAllMessagesPressed: _deleteAllMessages,
+        onExportProjectPressed: _showProjectExportView,
+        onExportAsTextPressed: _showTextExportView,
+        onImportProjectPressed: _letsImportProject,
+        onEditTextDictionaryPressed: () => showDictionaryEditPage(context),
+      ),
     );
   }
 
@@ -636,20 +740,25 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       onAttachmentPressed: _handleAttachmentPressed,
       onMessageTap: _handleMessageTap,
       onMessageLongPress: _handleMessageLongPress,
+      onMessageDoubleTap: _handleMessageDoubleTap,
       onAvatarTap: _handleAvatarTap,
-      onPreviewDataFetched: _handlePreviewDataFetched,
       onSendPressed: _handleSendPressed,
+      onPreviewDataFetched: _handlePreviewDataFetched,
       showUserAvatars: true,
       showUserNames: true,
       dateHeaderThreshold: 99999999,
       groupMessagesThreshold: 999999999,
       user: _user,
       theme: DefaultChatTheme(
+        primaryColor: Colors.green.shade600,
         attachmentButtonMargin: EdgeInsets.fromLTRB(4, 0, 0, 0),
-        attachmentButtonIcon:
-            _user.imageUrl != null
-                ? CircleAvatar(backgroundImage: FileImage(File(_user.imageUrl!)), radius: 24)
-                : Icon(Icons.folder_open_outlined),
+        attachmentButtonIcon: _user.imageUrl == null
+            ? Icon(Icons.folder_open_outlined)
+            : CircleAvatar(
+                backgroundColor: Colors.white,
+                backgroundImage: FileImage(File(_user.imageUrl!)),
+                radius: 24,
+              ),
       ),
       l10n: ChatL10nEn(inputPlaceholder: '${_user.firstName}（${_user.lastName}）'),
     ),

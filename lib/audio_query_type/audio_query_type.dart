@@ -1,164 +1,66 @@
+// ignore_for_file: invalid_annotation_target
+// https://pub.dev/packages/freezed#disabling-invalid_annotation_target-warning-and-warning-in-generates-files
+
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+part 'audio_query_type.freezed.dart';
+part 'audio_query_type.g.dart';
+
 // AudioQuery型を作り、myAudioQuery.accentPhrases.lengthのように扱えるようにするClass群。Geminiに生成してもらった。
-// Geminiは各フィールドをfinalにして生成してきたが、編集可能なUIを作りたいので外した
+// freezed と json_serializable を使うことで、fromJson/toJsonやtoString、copyWithなどを自動生成する。
+// 改造したときは、必ず 'dart run build_runner build --delete-conflicting-outputs' を実行すること
 
 // Moraクラス (モーラ情報を表す)
-class Mora {
-  String text;
-  String? consonant; // nullの場合がある
-  double? consonantLength; // nullの場合がある
-  String vowel;
-  double vowelLength;
-  double pitch;
+@freezed
+abstract class Mora with _$Mora {
+  const factory Mora({
+    required String text,
+    required String? consonant,
+    @JsonKey(name: 'consonant_length') required double? consonantLength,
+    required String vowel,
+    @JsonKey(name: 'vowel_length') required double vowelLength,
+    required double pitch,
+  }) = _Mora;
 
-  Mora({
-    required this.text,
-    this.consonant,
-    this.consonantLength,
-    required this.vowel,
-    required this.vowelLength,
-    required this.pitch,
-  });
-
-  factory Mora.fromJson(Map<String, dynamic> json) {
-    return Mora(
-      text: json['text'] as String,
-      consonant: json['consonant'] as String?, // null許容
-      consonantLength: (json['consonant_length'] as num?)?.toDouble(), // null許容 & double変換
-      vowel: json['vowel'] as String,
-      vowelLength: (json['vowel_length'] as num).toDouble(), // double変換
-      pitch: (json['pitch'] as num).toDouble(), // double変換
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'text': text,
-      'consonant': consonant,
-      'consonant_length': consonantLength,
-      'vowel': vowel,
-      'vowel_length': vowelLength,
-      'pitch': pitch,
-    };
-  }
-
-  @override
-  String toString() {
-    return 'Mora(text: $text, consonant: $consonant, consonantLength: $consonantLength, vowel: $vowel, vowelLength: $vowelLength, pitch: $pitch)';
-  }
+  factory Mora.fromJson(Map<String, dynamic> json) => _$MoraFromJson(json);
 }
 
 // AccentPhraseクラス (アクセント句情報を表す)
-class AccentPhrase {
-  final List<Mora> moras;
-  final int accent;
-  final Mora? pauseMora; // nullの場合がある
-  final bool isInterrogative;
+@freezed
+abstract class AccentPhrase with _$AccentPhrase {
+  const factory AccentPhrase({
+    required List<Mora> moras,
+    required int accent,
+    @JsonKey(name: 'pause_mora') required Mora? pauseMora,
+    @JsonKey(name: 'is_interrogative') required bool isInterrogative,
+  }) = _AccentPhrase;
 
-  AccentPhrase({required this.moras, required this.accent, this.pauseMora, required this.isInterrogative});
-
-  factory AccentPhrase.fromJson(Map<String, dynamic> json) {
-    // morasリストをパース
-    var morasList = json['moras'] as List;
-    List<Mora> moras = morasList.map((m) => Mora.fromJson(m)).toList();
-
-    // pause_moraをパース (nullチェック)
-    Mora? pauseMora;
-    if (json['pause_mora'] != null) {
-      pauseMora = Mora.fromJson(json['pause_mora']);
-    }
-
-    return AccentPhrase(
-      moras: moras,
-      accent: json['accent'] as int,
-      pauseMora: pauseMora, // null許容
-      isInterrogative: json['is_interrogative'] as bool,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'moras': moras.map((m) => m.toJson()).toList(),
-      'accent': accent,
-      'pause_mora': pauseMora?.toJson(), // null安全な呼び出し
-      'is_interrogative': isInterrogative,
-    };
-  }
-
-  @override
-  String toString() {
-    return 'AccentPhrase(moras: ${moras.length}, accent: $accent, pauseMora: ${pauseMora != null}, isInterrogative: $isInterrogative)';
-  }
+  factory AccentPhrase.fromJson(Map<String, dynamic> json) => _$AccentPhraseFromJson(json);
 }
 
 // AudioQueryクラス (全体の構造を表す)
-class AudioQuery {
-  List<AccentPhrase> accentPhrases;
-  double speedScale;
-  double pitchScale;
-  double intonationScale;
-  double volumeScale;
-  double prePhonemeLength;
-  double postPhonemeLength;
-  int outputSamplingRate;
-  bool outputStereo;
-  String kana;
+@freezed
+abstract class AudioQuery with _$AudioQuery {
+  const factory AudioQuery({
+    @JsonKey(name: 'accent_phrases') required List<AccentPhrase> accentPhrases,
+    required double speedScale,
+    required double pitchScale,
+    required double intonationScale,
+    required double volumeScale,
+    required double prePhonemeLength,
+    required double postPhonemeLength,
+    required int outputSamplingRate,
+    required bool outputStereo,
+    required String kana,
+  }) = _AudioQuery;
 
-  AudioQuery({
-    required this.accentPhrases,
-    required this.speedScale,
-    required this.pitchScale,
-    required this.intonationScale,
-    required this.volumeScale,
-    required this.prePhonemeLength,
-    required this.postPhonemeLength,
-    required this.outputSamplingRate,
-    required this.outputStereo,
-    required this.kana,
-  });
-
-  factory AudioQuery.fromJson(Map<String, dynamic> json) {
-    // accent_phrasesリストをパース
-    var accentPhrasesList = json['accent_phrases'] as List;
-    List<AccentPhrase> accentPhrases = accentPhrasesList.map((ap) => AccentPhrase.fromJson(ap)).toList();
-
-    return AudioQuery(
-      accentPhrases: accentPhrases,
-      speedScale: (json['speedScale'] as num).toDouble(),
-      pitchScale: (json['pitchScale'] as num).toDouble(),
-      intonationScale: (json['intonationScale'] as num).toDouble(),
-      volumeScale: (json['volumeScale'] as num).toDouble(),
-      prePhonemeLength: (json['prePhonemeLength'] as num).toDouble(),
-      postPhonemeLength: (json['postPhonemeLength'] as num).toDouble(),
-      outputSamplingRate: json['outputSamplingRate'] as int,
-      outputStereo: json['outputStereo'] as bool,
-      kana: json['kana'] as String,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'accent_phrases': accentPhrases.map((ap) => ap.toJson()).toList(),
-      'speedScale': speedScale,
-      'pitchScale': pitchScale,
-      'intonationScale': intonationScale,
-      'volumeScale': volumeScale,
-      'prePhonemeLength': prePhonemeLength,
-      'postPhonemeLength': postPhonemeLength,
-      'outputSamplingRate': outputSamplingRate,
-      'outputStereo': outputStereo,
-      'kana': kana,
-    };
-  }
-
-  @override
-  String toString() {
-    return 'AudioQuery(accentPhrases: ${accentPhrases.length}, speedScale: $speedScale, ..., kana: $kana)';
-  }
+  factory AudioQuery.fromJson(Map<String, dynamic> json) => _$AudioQueryFromJson(json);
 }
 
-// --- 使用例 ---
+// --- 使用例---
 void checkAudioQueryType() {
   const jsonString = '''
     {
@@ -350,16 +252,26 @@ void checkAudioQueryType() {
   final Map<String, dynamic> jsonMap = jsonDecode(jsonString);
 
   // MapからAudioQueryオブジェクトを生成
-  var audioQuery = AudioQuery.fromJson(jsonMap);
+  // fromJsonは自動生成されたものを使う
+  final audioQuery = AudioQuery.fromJson(jsonMap);
 
   // データへのアクセス例
   print('カナ: ${audioQuery.kana}');
   print('アクセント句の数: ${audioQuery.accentPhrases.length}');
   print('最初のアクセント句のモーラ数: ${audioQuery.accentPhrases[0].moras.length}');
   print('最初のモーラのテキスト: ${audioQuery.accentPhrases[0].moras[0].text}');
-  print('2番目のアクセント句のポーズモーラ: ${audioQuery.accentPhrases[1].pauseMora}'); // nullが出力されるはず
+
+  // toString()も自動生成されているため、より見やすい出力になります
+  print('\nAudioQueryオブジェクト:');
+  print(audioQuery);
 
   // AudioQueryオブジェクトをJSON文字列にエンコード
+  // toJson()も自動生成されたものを使う
   final encodedJson = jsonEncode(audioQuery.toJson());
   print('\nエンコードされたJSON:\n$encodedJson');
+
+  // freezedによるcopyWithの使用例（イミュータブルだが変更可能）
+  final modifiedQuery = audioQuery.copyWith(speedScale: 1.5, kana: 'テストカナ');
+  print('\n変更後の話速: ${modifiedQuery.speedScale}');
+  print('変更後のカナ: ${modifiedQuery.kana}');
 }

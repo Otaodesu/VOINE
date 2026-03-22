@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
+import 'preset_registration_dialog.dart';
 import 'voice_params_type.dart';
 
 /// 話速、音高、抑揚…を編集するスライダーを並べたページ。本家VOICEVOXの右に表示されるあの…アレ。
-class VoiceParamsEditPage extends StatefulWidget {
-  const VoiceParamsEditPage({super.key, required this.initialParameters, required this.onParametersChanged});
+class VoiceParamsEditor extends StatefulWidget {
+  const VoiceParamsEditor({super.key, required this.initialParameters, required this.onParametersChanged});
 
   /// BottomSheet → このウィジェット のデータ送信は1回きり（ウィジェット構築時だけ）
   final VoiceParams initialParameters;
@@ -15,11 +16,11 @@ class VoiceParamsEditPage extends StatefulWidget {
 
   @override
   State<StatefulWidget> createState() {
-    return _VoiceParamsEditPageState();
+    return _VoiceParamsEditorState();
   }
 }
 
-class _VoiceParamsEditPageState extends State<VoiceParamsEditPage> {
+class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
   double _speedScale = 1;
   double _pitchScale = 0;
   double _intonationScale = 1;
@@ -303,7 +304,7 @@ class _VoiceParamsEditPageState extends State<VoiceParamsEditPage> {
               child: Column(
                 children: [
                   SimpleDialogOption(
-                    onPressed: () => Fluttertoast.showToast(msg: '🥰この機能はありません'),
+                    onPressed: () => showDialog(context: context, builder: (_) => PresetRegistrationDialog()),
                     child: ListTile(leading: Icon(Icons.bookmark_add), title: Text('プリセットに保存する')),
                   ),
                   SimpleDialogOption(

@@ -19,7 +19,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.7.0
+  sdk: 3.11.3
+  flutter: 3.41.5
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -30,13 +31,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
-  # 『【Flutter】Androidでフォントが中華フォントになってしまう問題の原因と解決方法』
-  flutter_localizations:
+    
+  flutter_localizations: # 『【Flutter】Androidでフォントが中華フォントになってしまう問題の原因と解決方法』
     sdk: flutter
-
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
   audio_service: ^0.18.17
   crypto: ^3.0.6
   cupertino_icons: ^1.0.8
@@ -48,7 +45,7 @@ dependencies:
   http: ^1.5.0
   image_picker: ^1.1.2
   intl: ^0.20.2
-  just_audio: ^0.9.46
+  just_audio: ^0.10.5
   mime: ^2.0.0
   open_filex: ^4.7.0
   path: ^1.9.1
@@ -56,21 +53,23 @@ dependencies:
   share_plus: ^10.1.4
   shared_preferences: ^2.5.2
   uuid: ^4.5.1
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.9.0
+  fl_chart: ^1.1.1
+  url_launcher: ^6.3.2
+  flutter_displaymode: ^0.7.0
+  flutter_launcher_icons: ^0.14.4
 
   voicevox_flutter:
-    path: ../voicevox_flutter
-    # 😆ビルドする前に、voicevox_flutterライブラリのフォルダパスに書き換えてください
+    path: ../voicevox_flutter # 😆ビルドする前に、voicevox_flutterライブラリのフォルダパスに書き換えてください
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
-  # The "flutter_lints" package below contains a set of recommended lints to
-  # encourage good coding practices. The lint set provided by the package is
-  # activated in the `analysis_options.yaml` file located at the root of your
-  # package. See that file for information about deactivating specific lint
-  # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  build_runner: ^2.10.1
+  freezed: ^3.2.3
+  json_serializable: ^6.11.1
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -86,10 +85,7 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/messages.json
-    - assets/charactersDictionary.json
-    - assets/styleIdToModelName.json
     - assets/open_jtalk_dic_utf_8-1.11/
-    - assets/model/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -116,3 +112,10 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# To update launcher icon, execute "dart run flutter_launcher_icons".
+flutter_launcher_icons:
+  android: true
+  image_path_android: "assets/launcher_icon/with_background.png"
+  adaptive_icon_background: "#59c967"
+  adaptive_icon_foreground: "assets/launcher_icon/without_background.png"
