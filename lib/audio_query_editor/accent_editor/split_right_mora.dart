@@ -3,9 +3,9 @@ import '../../audio_query_type/audio_query_type.dart';
 /// AccentPhraseを指定したモーラIndexで2つに分割する。[0, 1, 2, 3]で2を指定すると[0, 1, 2][3]になる。
 /// できるだけ本家の挙動をパクりたい…！
 List<AccentPhrase> splitRightMora({
-  required final List<AccentPhrase> accentPhrases,
-  required final int targetAccentPhraseIndex,
-  required final int targetMoraIndex,
+  required List<AccentPhrase> accentPhrases,
+  required int targetAccentPhraseIndex,
+  required int targetMoraIndex,
 }) {
   final targetAccentPhrase = accentPhrases[targetAccentPhraseIndex];
 

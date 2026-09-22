@@ -520,7 +520,7 @@ return $default(_that.moras,_that.accent,_that.pauseMora,_that.isInterrogative);
 @JsonSerializable()
 
 class _AccentPhrase with DiagnosticableTreeMixin implements AccentPhrase {
-  const _AccentPhrase({required final  List<Mora> moras, required this.accent, @JsonKey(name: 'pause_mora') required this.pauseMora, @JsonKey(name: 'is_interrogative') required this.isInterrogative}): _moras = moras;
+  const _AccentPhrase({required  List<Mora> moras, required this.accent, @JsonKey(name: 'pause_mora') required this.pauseMora, @JsonKey(name: 'is_interrogative') required this.isInterrogative}): _moras = moras;
   factory _AccentPhrase.fromJson(Map<String, dynamic> json) => _$AccentPhraseFromJson(json);
 
  final  List<Mora> _moras;
@@ -828,7 +828,7 @@ return $default(_that.accentPhrases,_that.speedScale,_that.pitchScale,_that.into
 @JsonSerializable()
 
 class _AudioQuery with DiagnosticableTreeMixin implements AudioQuery {
-  const _AudioQuery({@JsonKey(name: 'accent_phrases') required final  List<AccentPhrase> accentPhrases, required this.speedScale, required this.pitchScale, required this.intonationScale, required this.volumeScale, required this.prePhonemeLength, required this.postPhonemeLength, required this.outputSamplingRate, required this.outputStereo, required this.kana}): _accentPhrases = accentPhrases;
+  const _AudioQuery({@JsonKey(name: 'accent_phrases') required  List<AccentPhrase> accentPhrases, required this.speedScale, required this.pitchScale, required this.intonationScale, required this.volumeScale, required this.prePhonemeLength, required this.postPhonemeLength, required this.outputSamplingRate, required this.outputStereo, required this.kana}): _accentPhrases = accentPhrases;
   factory _AudioQuery.fromJson(Map<String, dynamic> json) => _$AudioQueryFromJson(json);
 
  final  List<AccentPhrase> _accentPhrases;

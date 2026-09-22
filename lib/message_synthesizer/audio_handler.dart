@@ -15,6 +15,7 @@ Future<MyAudioHandler> initAudioService() async {
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.example.voine.channel.audioForSynthesizer',
       androidNotificationChannelName: '音声合成中プレイリストの操作パネル',
+      androidNotificationIcon: 'drawable/ic_launcher_foreground',
       androidNotificationOngoing: true,
     ),
   );

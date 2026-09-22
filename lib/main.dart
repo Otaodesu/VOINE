@@ -21,9 +21,10 @@ import 'audio_query_editor/entrance_snackbar.dart';
 import 'audio_query_type/audio_query_type.dart';
 import 'character_select_sheet/character_select_sheet.dart';
 import 'chat_page_components/app_bar_for_chat.dart';
-import 'chat_page_components/fukidashi_long_press_dialog.dart';
 import 'chat_page_components/hamburger_menu_for_chat.dart';
+import 'chat_page_components/image_message_long_press_dialog.dart';
 import 'chat_page_components/message_rewrite_dialog.dart';
+import 'chat_page_components/text_message_long_press_dialog.dart';
 import 'common_components/alternate_of_kakidashi.dart';
 import 'common_components/text_editing_dialog.dart';
 import 'const/app_theme.dart';
@@ -91,16 +92,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _messages = loadedMessages;
     });
 
-    WidgetsBinding.instance.addObserver(this); // didChangeAppLifecycleStateのため
+    WidgetsBinding.instance.addObserver(this); // didChangeAppLifecycleStateのために
 
     await FlutterDisplayMode.setHighRefreshRate(); // 一部の120fps対応スマホ(CMF Phone 1とか)で60fpsに固定されるバグを解消
 
-    // voicevox_flutterを起動してインスタンスを_synthesizerChanに渡す
-    print('${DateTime.now()}😋VoicevoxFlutterを起動します…');
+    // VoicevoxFlutterControllerのインスタンスを作って_synthesizerChanに渡す
     _voicevoxInstance = VoicevoxFlutterController();
-    await _voicevoxInstance.initialize();
-    print('${DateTime.now()}🥰VoicevoxFlutterが起動しました！');
-
     _synthesizerChan = SynthesizerForChat(voicevoxInstance: _voicevoxInstance);
 
     _playerKun = ChatMessageReplayer(
@@ -475,25 +472,40 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void _handleMessageLongPress(BuildContext _, types.Message message) {
     print('メッセージ${message.id}が長押しされたのを検出しました😎型は${message.runtimeType}です');
 
-    if (message is! types.TextMessage) {
-      print('TextMessage型じゃないので何もしません');
-      return; // あらかじめフィルターする.
+    if (message is types.TextMessage) {
+      showDialog<String>(
+        context: context,
+        builder: (_) => TextMessageLongPressDialog(
+          // ↕操作するまで時間経過あり。この隙にmessageが書き換わってる可能性（合成完了時など）があるのでUUIDを渡す.
+          onAddMessageBelowPressed: () => _addMessageBelow(message.id),
+          onChangeSpeakerPressed: () => _changeSpeaker(message.id, _user),
+          onDeleteMessagePressed: () => _deleteMessage(message.id),
+          onPlayAllBelow: () => _playAllBelow(message.id),
+          onSynthesizeAllBelow: () => _synthesizeAllBelow(message.id),
+          onMoveMessageUpPressed: () => _moveMessageUp(message.id),
+          onMoveMessageDownPressed: () => _moveMessageDown(message.id),
+          onChangeIconPressed: () => _changeIcon(message.id),
+          onCopyMessagePressed: () => _copyMessageToClipboard(message.id),
+          onPasteMessagePressed: () => _pasteMessageFromClipboard(message.id),
+        ),
+      );
+    } else if (message is types.ImageMessage) {
+      showDialog<String>(
+        context: context,
+        builder: (_) => ImageMessageLongPressDialog(
+          // ↕操作するまで時間経過あり。この隙にmessageが書き換わってる可能性（合成完了時など）があるのでUUIDを渡す.
+          onAddMessageBelowPressed: () => _addMessageBelow(message.id),
+          onChangeSpeakerPressed: () => _changeSpeaker(message.id, _user),
+          onDeleteMessagePressed: () => _deleteMessage(message.id),
+          onPlayAllBelow: () => _playAllBelow(message.id),
+          onMoveMessageUpPressed: () => _moveMessageUp(message.id),
+          onMoveMessageDownPressed: () => _moveMessageDown(message.id),
+          onChangeIconPressed: () => _changeIcon(message.id),
+          onCopyMessagePressed: () => _copyMessageToClipboard(message.id),
+          onPasteMessagePressed: () => _pasteMessageFromClipboard(message.id),
+        ),
+      );
     }
-
-    showDialog<String>(
-      context: context,
-      builder: (_) => FukidashiLongPressDialog(
-        // ↕操作するまで時間経過あり。この隙にmessageが書き換わってる可能性（合成完了時など）があるのでUUIDを渡す.
-        onAddMessageBelowPressed: () => _addMessageBelow(message.id),
-        onChangeSpeakerPressed: () => _changeSpeaker(message.id, _user),
-        onDeleteMessagePressed: () => _deleteMessage(message.id),
-        onPlayAllBelow: () => _playAllBelow(message.id),
-        onSynthesizeAllBelow: () => _synthesizeAllBelow(message.id),
-        onMoveMessageUpPressed: () => _moveMessageUp(message.id),
-        onMoveMessageDownPressed: () => _moveMessageDown(message.id),
-        onChangeIconPressed: () => _changeIcon(message.id),
-      ),
-    );
   }
 
   void _deleteMessage(String messageId) {
@@ -561,7 +573,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   void _changeSpeaker(String messageId, types.User afterActor) {
     final index = _messages.indexWhere((element) => element.id == messageId);
-    final updatedMessage = (_messages[index] as types.TextMessage).copyWith(
+    final updatedMessage = (_messages[index]).copyWith(
       id: const Uuid().v4(),
       author: afterActor,
       status: types.Status.sending,
@@ -589,6 +601,19 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final updatedMessage = (_messages[index]).copyWith(author: updatedUser);
     setState(() {
       _messages[index] = updatedMessage;
+    });
+  }
+
+  /// メッセージ単体のJSONをクリップボードにコピーする
+  void _copyMessageToClipboard(String messageId) {
+    copyMessageToClipboard(messages: _messages, messageId: messageId);
+  }
+
+  /// クリップボードにあるList(types.Message)のJSONを指定した[messageId]の下に展開する
+  Future<void> _pasteMessageFromClipboard(String messageId) async {
+    final updatedMessages = await pasteMessageFromClipboard(messages: _messages, messageId: messageId);
+    setState(() {
+      _messages = updatedMessages;
     });
   }
 

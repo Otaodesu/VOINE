@@ -87,7 +87,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
   /// AccentEditor用。[_updateAccentAndInferPitchAndLength]はasyncなので、プレビュー再生したいときはawaitしてpitchとlengthの再生成を待つ
   Future<void> _inferPitchAndLengthThenPreview({required int previewAccentPhraseIndex}) async {
     await _updateAccentAndInferPitchAndLength(_audioQuery.accentPhrases);
-    _previewPlayer.requestPlay(audioQuery: _audioQuery, targetAccentPhraseIndex: previewAccentPhraseIndex);
+    _preview(previewAccentPhraseIndex);
   }
 
   /// AccentEditor用。読みがなを変更したとき、その部分を新しいAccentPhraseで置き換える
@@ -107,6 +107,49 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
     setState(() {
       _audioQuery = _audioQuery.copyWith(accentPhrases: updatedAccentPhrases);
     });
+    // やっぱこれpitchとlengthの再生成するべきでは…？
+  }
+
+  /// PitchEditor用。
+  Future<void> _resetPitchThenPreview({required int accentPhraseIndex}) async {
+    final regeneratedAccentPhrases = await widget.voicevoxInstance.inferPitchAndLength(
+      targetAccentPhrases: _audioQuery.accentPhrases,
+      styleId: widget.styleId,
+    );
+    if (regeneratedAccentPhrases == null) {
+      await Fluttertoast.showToast(msg: 'エラー: 音声モデルが必要です');
+      return;
+    }
+    final updatedAccentPhrases = _resetPitch(
+      oldAccentPhrases: _audioQuery.accentPhrases,
+      newAccentPhrases: regeneratedAccentPhrases,
+      targetAccentPhraseIndex: accentPhraseIndex,
+    );
+    setState(() {
+      _audioQuery = _audioQuery.copyWith(accentPhrases: updatedAccentPhrases);
+    });
+    _preview(accentPhraseIndex);
+  }
+
+  /// LengthEditor用。
+  Future<void> _resetLengthThenPreview({required int accentPhraseIndex}) async {
+    final regeneratedAccentPhrases = await widget.voicevoxInstance.inferPitchAndLength(
+      targetAccentPhrases: _audioQuery.accentPhrases,
+      styleId: widget.styleId,
+    );
+    if (regeneratedAccentPhrases == null) {
+      await Fluttertoast.showToast(msg: 'エラー: 音声モデルが必要です');
+      return;
+    }
+    final updatedAccentPhrases = _resetLength(
+      oldAccentPhrases: _audioQuery.accentPhrases,
+      newAccentPhrases: regeneratedAccentPhrases,
+      targetAccentPhraseIndex: accentPhraseIndex,
+    );
+    setState(() {
+      _audioQuery = _audioQuery.copyWith(accentPhrases: updatedAccentPhrases);
+    });
+    _preview(accentPhraseIndex);
   }
 
   /// VoiceParamsEditor用。
@@ -120,7 +163,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
       postPhonemeLength: newParameters.postPhonemeLength,
     );
 
-    _previewPlayer.requestPlay(audioQuery: _audioQuery, targetAccentPhraseIndex: 0); // サンプルを鳴らす
+    _preview(0);
   }
 
   /// [_previewPlayer]用。
@@ -153,13 +196,13 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
 
   @override
   Widget build(BuildContext context) {
-    /// スマホの横画面のように、高さが足りないときはNavigationBarをNavigationRailに切り替える。単純に横画面で切り替えると、タブレットだと高さが広すぎて違和感があった。
+    /// スマホの横画面のように高さが足りないときは、NavigationBarをNavigationRailに切り替える。単純に横画面を検出するようにしたら、タブレットでは高さが広すぎて違和感があった。
     final shouldBeNavigationRailMode = MediaQuery.of(context).size.height < 600;
 
     return SizedBox(
       // シート全体の高さをまとめて制御する
       height: shouldBeNavigationRailMode
-          ? null // 全画面になる
+          ? null // 全画面にする
           : switch (_currentPageIndex) {
               EditSheetPageEnum.accentEditPage => 376 + MediaQuery.of(context).padding.bottom,
               EditSheetPageEnum.intonationEditPage => MediaQuery.of(context).size.height * 0.6,
@@ -175,9 +218,6 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
               alignment: .topRight,
               children: [
                 NavigationRail(
-                  groupAlignment: 0.2, // 本当はNavBarと同様にアイコンを等間隔に配置したい。
-                  labelType: NavigationRailLabelType.all,
-                  selectedIndex: _currentPageIndex.id,
                   destinations: const [
                     NavigationRailDestination(icon: Icon(Icons.show_chart_rounded), label: Text('アクセント')),
                     NavigationRailDestination(icon: Icon(Icons.height_rounded), label: Text('ｲﾝﾄﾈｰｼｮﾝ')),
@@ -185,6 +225,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                     NavigationRailDestination(icon: Icon(Icons.tune_rounded), label: Text('話速など')),
                     NavigationRailDestination(icon: Icon(Icons.close_rounded), label: Text('閉じる')),
                   ],
+                  selectedIndex: _currentPageIndex.id,
                   onDestinationSelected: (int index) {
                     setState(() {
                       _currentPageIndex = EditSheetPageEnum.fromId(index);
@@ -193,6 +234,8 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                       Navigator.pop(context); // 編集UIを閉じる
                     }
                   },
+                  groupAlignment: 0.2, // 本当はNavBarと同様にアイコンを等間隔に配置したい。
+                  labelType: NavigationRailLabelType.all,
                 ),
                 if (_previewPlayer.isVoicevoxBusy)
                   RotatedBox(quarterTurns: -1, child: LinearProgressIndicator(minHeight: 2)),
@@ -203,6 +246,38 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
           Expanded(
             child: Column(
               children: [
+                Row(
+                  children: [
+                    SizedBox(width: 8),
+                    IconButton(
+                      tooltip: '先頭からストリーミング再生する',
+                      color: Colors.black45,
+                      icon: Icon(Icons.play_arrow_rounded),
+                      onPressed: () {
+                        Fluttertoast.showToast(msg: 'この機能はありません');
+                      },
+                    ),
+                    Expanded(child: SizedBox()),
+                    IconButton(
+                      tooltip: 'もとに戻す',
+                      color: Colors.black45,
+                      icon: Icon(Icons.undo_rounded),
+                      onPressed: () {
+                        Fluttertoast.showToast(msg: 'この機能はありません');
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'やり直す',
+                      color: Colors.black45,
+                      icon: Icon(Icons.redo_rounded),
+                      onPressed: () {
+                        Fluttertoast.showToast(msg: 'この機能はありません');
+                      },
+                    ),
+                    SizedBox(width: 8),
+                  ],
+                ),
+
                 // NavigationBarとエディター本体とが領域を取り合うので優先順位をつけるためにいる
                 Expanded(
                   // enumに連動してページを切り替える
@@ -210,7 +285,6 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                     EditSheetPageEnum.accentEditPage => Column(
                       mainAxisAlignment: .center,
                       children: [
-                        const SizedBox(height: 48),
                         AccentEditor(
                           accentPhrases: _audioQuery.accentPhrases,
                           pleaseUpdateThenInferPitchAndLength: _updateAccentAndInferPitchAndLength,
@@ -225,12 +299,14 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                       accentPhrases: _audioQuery.accentPhrases,
                       pleaseUpdatePitch: _updateAccentPhrases,
                       onPitchChangeEnd: _preview,
+                      pleaseResetThisPitch: _resetPitchThenPreview,
                     ),
 
                     EditSheetPageEnum.lengthEditPage => LengthEditor(
                       accentPhrases: _audioQuery.accentPhrases,
-                      onChanged: _updateAccentPhrases,
+                      pleaseUpdateLength: _updateAccentPhrases,
                       onLengthChangeEnd: _preview,
+                      pleaseResetThisLength: _resetLengthThenPreview,
                     ),
 
                     EditSheetPageEnum.parameterEditPage => VoiceParamsEditor(
@@ -251,9 +327,17 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
 
                 if (!shouldBeNavigationRailMode)
                   Stack(
-                    // 重ねる。childrenリストの[0]が一番下のレイヤー
+                    // 重ねる。childrenリストの[0]が一番下のレイヤー。単純にColumnで並べるとNavigationBarが太く見えるため。
                     children: [
                       NavigationBar(
+                        destinations: const [
+                          NavigationDestination(icon: Icon(Icons.show_chart_rounded), label: 'アクセント'),
+                          NavigationDestination(icon: Icon(Icons.height_rounded), label: 'ｲﾝﾄﾈｰｼｮﾝ'),
+                          NavigationDestination(icon: Icon(Icons.text_rotation_none_rounded), label: '長さ'),
+                          NavigationDestination(icon: Icon(Icons.tune_rounded), label: '話速など'),
+                          NavigationDestination(icon: Icon(Icons.close_rounded), label: '閉じる'),
+                        ],
+                        selectedIndex: _currentPageIndex.id,
                         onDestinationSelected: (int index) {
                           setState(() {
                             _currentPageIndex = EditSheetPageEnum.fromId(index);
@@ -262,18 +346,9 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                             Navigator.pop(context); // 編集UIを閉じる
                           }
                         },
-                        selectedIndex: _currentPageIndex.id,
-                        destinations: const [
-                          NavigationDestination(icon: Icon(Icons.show_chart_rounded), label: 'アクセント'),
-                          NavigationDestination(icon: Icon(Icons.height_rounded), label: 'ｲﾝﾄﾈｰｼｮﾝ'),
-                          NavigationDestination(icon: Icon(Icons.text_rotation_none_rounded), label: '長さ'),
-                          NavigationDestination(icon: Icon(Icons.tune_rounded), label: '話速など'),
-                          NavigationDestination(icon: Icon(Icons.close_rounded), label: '閉じる'),
-                        ],
                       ),
 
                       if (_previewPlayer.isVoicevoxBusy) LinearProgressIndicator(minHeight: 2),
-                      // ↑単純にColumnに挟み込むと縦スクロールのparams_editorと相性が悪そうだとか思ったため
                     ],
                   ),
               ],
@@ -286,9 +361,9 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
 }
 
 List<AccentPhrase> _replaceAccentPhraseWithAudioQuery({
-  required final List<AccentPhrase> oldAccentPhrases,
-  required final int targetAccentPhraseIndex,
-  required final AudioQuery newAudioQuery,
+  required List<AccentPhrase> oldAccentPhrases,
+  required int targetAccentPhraseIndex,
+  required AudioQuery newAudioQuery,
 }) {
   final updatedAccentPhrases = <AccentPhrase>[];
 
@@ -303,4 +378,94 @@ List<AccentPhrase> _replaceAccentPhraseWithAudioQuery({
   }
 
   return updatedAccentPhrases;
+}
+
+/// Lengthを再生成した [newAccentPhrases] でリセットする
+List<AccentPhrase> _resetLength({
+  required List<AccentPhrase> oldAccentPhrases,
+  required List<AccentPhrase> newAccentPhrases,
+  required int targetAccentPhraseIndex,
+}) {
+  if (targetAccentPhraseIndex < 0 ||
+      targetAccentPhraseIndex >= oldAccentPhrases.length ||
+      oldAccentPhrases.length != newAccentPhrases.length) {
+    Fluttertoast.showToast(msg: 'そんなはずはない');
+    return oldAccentPhrases;
+  }
+
+  final oldPhrase = oldAccentPhrases[targetAccentPhraseIndex];
+  final newPhrase = newAccentPhrases[targetAccentPhraseIndex];
+
+  if (oldPhrase.moras.length != newPhrase.moras.length) {
+    Fluttertoast.showToast(msg: 'そんなはずはない');
+    return oldAccentPhrases;
+  }
+
+  // morasリストの中にある各Moraのlength(consonantLength, vowelLength)を新しいものに置き換える
+  final updatedMoras = List<Mora>.generate(oldPhrase.moras.length, (i) {
+    final oldMora = oldPhrase.moras[i];
+    final newMora = newPhrase.moras[i];
+
+    // freezedのcopyWithを使って、lengthパラメータのみnewMoraの値で上書きする
+    return oldMora.copyWith(consonantLength: newMora.consonantLength, vowelLength: newMora.vowelLength);
+  });
+
+  // pauseMoraが存在する場合は、同様にlengthパラメータを置き換える
+  Mora? updatedPauseMora;
+  if (oldPhrase.pauseMora != null && newPhrase.pauseMora != null) {
+    updatedPauseMora = oldPhrase.pauseMora!.copyWith(
+      consonantLength: newPhrase.pauseMora!.consonantLength,
+      vowelLength: newPhrase.pauseMora!.vowelLength,
+    );
+  }
+
+  // 更新したmorasとpauseMoraを持つ新しいAccentPhraseを生成する
+  final updatedPhrase = oldPhrase.copyWith(moras: updatedMoras, pauseMora: updatedPauseMora);
+
+  // 古いリストをベースにして新しいリストを作成し、対象インデックスの要素を上書きする
+  final resultPhrases = List<AccentPhrase>.from(oldAccentPhrases);
+  resultPhrases[targetAccentPhraseIndex] = updatedPhrase;
+
+  return resultPhrases;
+}
+
+/// Pitchを再生成した [newAccentPhrases] でリセットする
+List<AccentPhrase> _resetPitch({
+  required List<AccentPhrase> oldAccentPhrases,
+  required List<AccentPhrase> newAccentPhrases,
+  required int targetAccentPhraseIndex,
+}) {
+  if (targetAccentPhraseIndex < 0 ||
+      targetAccentPhraseIndex >= oldAccentPhrases.length ||
+      oldAccentPhrases.length != newAccentPhrases.length) {
+    Fluttertoast.showToast(msg: 'そんなはずはない');
+    return oldAccentPhrases;
+  }
+
+  final oldPhrase = oldAccentPhrases[targetAccentPhraseIndex];
+  final newPhrase = newAccentPhrases[targetAccentPhraseIndex];
+
+  if (oldPhrase.moras.length != newPhrase.moras.length) {
+    Fluttertoast.showToast(msg: 'そんなはずはない');
+    return oldAccentPhrases;
+  }
+
+  // morasリストの中にある各Moraのpitchを新しいものに置き換える
+  final updatedMoras = List<Mora>.generate(oldPhrase.moras.length, (i) {
+    final oldMora = oldPhrase.moras[i];
+    final newMora = newPhrase.moras[i];
+
+    // freezedのcopyWithを使って、pitchパラメータのみnewMoraの値で上書きする
+    // oldMora.copyWith(consonantLength: newMora.consonantLength, vowelLength: newMora.vowelLength);
+    return oldMora.copyWith(pitch: newMora.pitch);
+  });
+
+  // 更新したmorasを持つ新しいAccentPhraseを生成する
+  final updatedPhrase = oldPhrase.copyWith(moras: updatedMoras);
+
+  // 古いリストをベースにして新しいリストを作成し、対象インデックスの要素を上書きする
+  final resultPhrases = List<AccentPhrase>.from(oldAccentPhrases);
+  resultPhrases[targetAccentPhraseIndex] = updatedPhrase;
+
+  return resultPhrases;
 }

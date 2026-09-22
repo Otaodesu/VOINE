@@ -43,7 +43,7 @@ class AccentRuleGraph extends StatelessWidget {
 
 /// アクセントの型を線グラフで表現するために座標のリストに変換する
 /// [accent]の最小の値は1であることに注意！
-List<FlSpot> _calculateAccentRule({required final int moraCount, required final int accent}) {
+List<FlSpot> _calculateAccentRule({required int moraCount, required int accent}) {
   final zeroOneList = <FlSpot>[];
 
   for (var i = 1; i <= moraCount; i++) {

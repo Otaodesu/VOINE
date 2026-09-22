@@ -6,13 +6,13 @@ import 'kana_popup_menu.dart';
 
 /// AccentPhraseごとにスライダーでアクセント位置を変更できるUI
 Widget accentEditCard({
-  required final AccentPhrase accentPhrase,
-  required final ValueChanged<int> onAccentChanged,
-  required final Function() onAccentChangeEnd,
-  required final ValueChanged<int> onSplitRightMoraPressed,
-  required final Function() onCombineLeftAccentPhrasePressed,
-  required final Function() onCombineRightAccentPhrasePressed,
-  required final Function() onEditKatakanaPressed,
+  required AccentPhrase accentPhrase,
+  required ValueChanged<int> onAccentChanged,
+  required Function() onAccentChangeEnd,
+  required ValueChanged<int> onSplitRightMoraPressed,
+  required Function() onCombineLeftAccentPhrasePressed,
+  required Function() onCombineRightAccentPhrasePressed,
+  required Function() onEditKatakanaPressed,
 }) {
   return Card(
     child: Row(

@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 /// TextButton風にカスタマイズしたPopupMenuButton
 Widget kanaPopupMenu({
-  required final String katakana, // 1つのモーラに含まれるカタカナは1文字「ア」または2文字「シュ」
-  required final int moraIndex, // AccentPhrase内のこのモーラのIndex
-  required final int moraLength, // AccentPhrase内に含まれるモーラの数
+  required String katakana, // 1つのモーラに含まれるカタカナは1文字「ア」または2文字「シュ」
+  required int moraIndex, // AccentPhrase内のこのモーラのIndex
+  required int moraLength, // AccentPhrase内に含まれるモーラの数
   required Function() onSplitLeftMoraPressed,
   required Function() onSplitRightMoraPressed,
   required Function() onCombineLeftAccentPhrasePressed,

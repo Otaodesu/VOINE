@@ -1,119 +1,71 @@
 import 'package:flutter/material.dart';
-import 'package:fluttertoast/fluttertoast.dart';
+
 import '../../audio_query_type/audio_query_type.dart';
 import 'length_edit_card.dart';
+import 'length_tuning_technique/techniques_dialog.dart';
 
 class LengthEditor extends StatelessWidget {
   const LengthEditor({
     super.key,
     required this.accentPhrases,
-    required this.onChanged,
+    required this.pleaseUpdateLength,
     required this.onLengthChangeEnd,
+    required this.pleaseResetThisLength,
   });
 
   final List<AccentPhrase> accentPhrases;
-  final void Function(List<AccentPhrase>) onChanged;
+  final void Function(List<AccentPhrase>) pleaseUpdateLength;
   final void Function(int accentPhraseIndex) onLengthChangeEnd;
+  final void Function({required int accentPhraseIndex}) pleaseResetThisLength;
 
-  void _onLengthChanged({
-    required int accentPhraseIndex,
-    int? moraIndex,
-    double? newConsonantLength,
-    double? newVowelLength,
-    double? newPauseVowelLength,
-  }) {
-    // ディープコピーを作成して状態を更新
-    final newAccentPhrases = accentPhrases.map((phrase) {
-      // AccentPhraseの各プロパティをコピー
-      return phrase.copyWith(
-        moras: phrase.moras.map((mora) => mora.copyWith()).toList(),
-        pauseMora: phrase.pauseMora?.copyWith(),
-      );
-    }).toList();
-
-    final targetPhrase = newAccentPhrases[accentPhraseIndex];
-
-    if (moraIndex != null) {
-      final targetMora = targetPhrase.moras[moraIndex];
-
-      // 新しいMoraオブジェクトを作成して長さを更新
-      final updatedMora = targetMora.copyWith(
-        consonantLength: newConsonantLength ?? targetMora.consonantLength,
-        vowelLength: newVowelLength ?? targetMora.vowelLength,
-      );
-
-      // 更新したMoraでリストを置き換え
-      final List<Mora> updatedMoras = List.from(targetPhrase.moras);
-      updatedMoras[moraIndex] = updatedMora;
-
-      final updatedAccentPhrase = targetPhrase.copyWith(moras: updatedMoras);
-      newAccentPhrases[accentPhraseIndex] = updatedAccentPhrase;
-    } else if (newPauseVowelLength != null && targetPhrase.pauseMora != null) {
-      final updatedPauseMora = targetPhrase.pauseMora!.copyWith(vowelLength: newPauseVowelLength);
-      final updatedAccentPhrase = targetPhrase.copyWith(pauseMora: updatedPauseMora);
-      newAccentPhrases[accentPhraseIndex] = updatedAccentPhrase;
-    }
+  void _onLengthChanged({required AccentPhrase newAccentPhrase, required int accentPhraseIndex}) {
+    final newAccentPhrases = accentPhrases.toList();
+    newAccentPhrases[accentPhraseIndex] = newAccentPhrase;
 
     // 親ウィジェットに変更を通知
-    onChanged(newAccentPhrases);
+    pleaseUpdateLength(newAccentPhrases);
+  }
+
+  /// 調声テクニック
+  Future<void> _onLengthTuningTechniquesPressed(BuildContext context, {required int accentPhraseIndex}) async {
+    await showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return LengthTuningTechniquesDialog(
+          onResetLengthPressed: () {
+            pleaseResetThisLength(accentPhraseIndex: accentPhraseIndex);
+          },
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: .end,
+    return ListView.builder(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      itemCount: accentPhrases.length,
+      itemBuilder: (context, index) {
+        return Column(
+          crossAxisAlignment: .start,
           children: [
-            IconButton(
-              color: Colors.black45,
-              icon: Icon(Icons.undo_rounded),
-              onPressed: () {
-                Fluttertoast.showToast(msg: 'この機能はありません');
-              },
-            ),
-            IconButton(
-              color: Colors.black45,
-              icon: Icon(Icons.redo_rounded),
-              onPressed: () {
-                Fluttertoast.showToast(msg: 'この機能はありません');
-              },
-            ),
-            SizedBox(width: 8),
-          ],
-        ),
-
-        Expanded(
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: accentPhrases.length,
-            itemBuilder: (context, index) {
-              return LengthEditCard(
+            Expanded(
+              child: LengthEditCard(
                 accentPhrase: accentPhrases[index],
-                onChanged:
-                    ({
-                      int? moraIndex,
-                      double? newConsonantLength,
-                      double? newVowelLength,
-                      double? newPauseVowelLength,
-                    }) {
-                      _onLengthChanged(
-                        accentPhraseIndex: index,
-                        moraIndex: moraIndex,
-                        newConsonantLength: newConsonantLength,
-                        newVowelLength: newVowelLength,
-                        newPauseVowelLength: newPauseVowelLength,
-                      );
-                    },
-                onChangeEnd: () {
-                  onLengthChangeEnd(index);
-                },
-              );
-            },
-          ),
-        ),
-      ],
+                onChanged: (newAccentPhrase) =>
+                    _onLengthChanged(newAccentPhrase: newAccentPhrase, accentPhraseIndex: index),
+                onChangeEnd: () => onLengthChangeEnd(index),
+              ),
+            ),
+            IconButton(
+              color: Colors.black45,
+              icon: Icon(Icons.mood_rounded),
+              onPressed: () => _onLengthTuningTechniquesPressed(context, accentPhraseIndex: index),
+            ),
+          ],
+        );
+      },
     );
   }
 }

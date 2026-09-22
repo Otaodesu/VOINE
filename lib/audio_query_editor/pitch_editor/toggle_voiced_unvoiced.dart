@@ -3,7 +3,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import '../../audio_query_type/audio_query_type.dart';
 
 /// 有声化と無声化を切り替える
-AccentPhrase toggleVoicedUnvoiced({required final AccentPhrase targetAccentPhrase, required final int moraIndex}) {
+AccentPhrase toggleVoicedUnvoiced({required AccentPhrase targetAccentPhrase, required int moraIndex}) {
   final targetMora = targetAccentPhrase.moras[moraIndex];
 
   if (!['U', 'I', 'i', 'u'].contains(targetMora.vowel)) {

@@ -30,7 +30,7 @@ class AccentEditor extends StatelessWidget {
     required this.pleaseInferPitchAndLengthThenPreview,
   });
 
-  void _splitRightMora({required final int accentPhraseIndex, required final int moraIndex}) {
+  void _splitRightMora({required int accentPhraseIndex, required int moraIndex}) {
     final updatedAccentPhrases = splitRightMora(
       accentPhrases: accentPhrases,
       targetAccentPhraseIndex: accentPhraseIndex,
@@ -39,7 +39,7 @@ class AccentEditor extends StatelessWidget {
     pleaseUpdateThenInferPitchAndLength(updatedAccentPhrases);
   }
 
-  void _combineRightAccentPhrase({required final int accentPhraseIndex}) {
+  void _combineRightAccentPhrase({required int accentPhraseIndex}) {
     final updatedAccentPhrases = combineRightAccentPhrase(
       accentPhrases: accentPhrases,
       targetAccentPhraseIndex: accentPhraseIndex,
@@ -47,14 +47,14 @@ class AccentEditor extends StatelessWidget {
     pleaseUpdateThenInferPitchAndLength(updatedAccentPhrases);
   }
 
-  void _updateAccentPosition({required final int accentPhraseIndex, required final int accentPosition}) {
+  void _updateAccentPosition({required int accentPhraseIndex, required int accentPosition}) {
     final updatedAccentPhrase = accentPhrases[accentPhraseIndex].copyWith(accent: accentPosition);
     final updatedAccentPhrases = List<AccentPhrase>.from(accentPhrases);
     updatedAccentPhrases[accentPhraseIndex] = updatedAccentPhrase;
     pleaseUpdateThenInferPitchAndLength(updatedAccentPhrases);
   }
 
-  void _handleAccentChangeEnd({required final int accentPhraseIndex}) {
+  void _handleAccentChangeEnd({required int accentPhraseIndex}) {
     pleaseInferPitchAndLengthThenPreview(previewAccentPhraseIndex: accentPhraseIndex);
   }
 

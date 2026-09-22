@@ -7,6 +7,15 @@
 
 # The following line changes the maximum number of characters per line. Actually, this line is already over the default limit: 80 characters. 
 # https://dart.dev/tools/dart-format#configuring-formatter-page-width
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
 formatter:
   page_width: 120
 
@@ -32,6 +41,7 @@ linter:
     - avoid_unused_constructor_parameters
     - directives_ordering
     - omit_local_variable_types
+    - parameter_assignments
     - prefer_final_fields
     - prefer_final_locals
     - prefer_relative_imports

@@ -2,8 +2,8 @@ import '../../audio_query_type/audio_query_type.dart';
 
 /// 右のAccentPhraseを連結する
 List<AccentPhrase> combineRightAccentPhrase({
-  required final List<AccentPhrase> accentPhrases,
-  required final int targetAccentPhraseIndex,
+  required List<AccentPhrase> accentPhrases,
+  required int targetAccentPhraseIndex,
 }) {
   if (targetAccentPhraseIndex < 0 || targetAccentPhraseIndex == accentPhrases.length) {
     print('それはできないよ！');

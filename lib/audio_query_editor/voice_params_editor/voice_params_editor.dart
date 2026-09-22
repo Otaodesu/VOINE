@@ -85,7 +85,7 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: 8),
       child: SingleChildScrollView(
         child: Column(
           children: [
@@ -115,10 +115,9 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
                             value: _speedScale,
                             min: 0.5,
                             max: 2,
-                            onChanged:
-                                (value) => setState(() {
-                                  _speedScale = value;
-                                }),
+                            onChanged: (value) => setState(() {
+                              _speedScale = value;
+                            }),
                             onChangeEnd: (_) => _letsFeedbackParameters(), // 指を離したタイミングで値をフィードバックする
                           ),
                         ),
@@ -149,10 +148,9 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
                             value: _pitchScale,
                             min: -0.15,
                             max: 0.15,
-                            onChanged:
-                                (value) => setState(() {
-                                  _pitchScale = value;
-                                }),
+                            onChanged: (value) => setState(() {
+                              _pitchScale = value;
+                            }),
                             onChangeEnd: (_) => _letsFeedbackParameters(),
                           ),
                         ),
@@ -183,10 +181,9 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
                             value: _intonationScale,
                             min: 0,
                             max: 2,
-                            onChanged:
-                                (value) => setState(() {
-                                  _intonationScale = value;
-                                }),
+                            onChanged: (value) => setState(() {
+                              _intonationScale = value;
+                            }),
                             onChangeEnd: (_) => _letsFeedbackParameters(),
                           ),
                         ),
@@ -217,10 +214,9 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
                             value: _volumeScale,
                             min: 0,
                             max: 2,
-                            onChanged:
-                                (value) => setState(() {
-                                  _volumeScale = value;
-                                }),
+                            onChanged: (value) => setState(() {
+                              _volumeScale = value;
+                            }),
                             onChangeEnd: (_) => _letsFeedbackParameters(),
                           ),
                         ),
@@ -251,10 +247,9 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
                             value: _prePhonemeLength,
                             min: 0,
                             max: 1.5,
-                            onChanged:
-                                (value) => setState(() {
-                                  _prePhonemeLength = value;
-                                }),
+                            onChanged: (value) => setState(() {
+                              _prePhonemeLength = value;
+                            }),
                             onChangeEnd: (_) => _letsFeedbackParameters(),
                           ),
                         ),
@@ -285,10 +280,9 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
                             value: _postPhonemeLength,
                             min: 0,
                             max: 1.5,
-                            onChanged:
-                                (value) => setState(() {
-                                  _postPhonemeLength = value;
-                                }),
+                            onChanged: (value) => setState(() {
+                              _postPhonemeLength = value;
+                            }),
                             onChangeEnd: (_) => _letsFeedbackParameters(),
                           ),
                         ),
@@ -318,6 +312,8 @@ class _VoiceParamsEditorState extends State<VoiceParamsEditor> {
                 ],
               ),
             ),
+
+            SizedBox(height: 8),
           ],
         ),
       ),

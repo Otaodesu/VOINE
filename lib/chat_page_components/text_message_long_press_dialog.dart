@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-class FukidashiLongPressDialog extends StatelessWidget {
-  const FukidashiLongPressDialog({
+class TextMessageLongPressDialog extends StatelessWidget {
+  const TextMessageLongPressDialog({
     super.key,
     required this.onDeleteMessagePressed,
     required this.onMoveMessageUpPressed,
@@ -11,6 +11,8 @@ class FukidashiLongPressDialog extends StatelessWidget {
     required this.onAddMessageBelowPressed,
     required this.onChangeSpeakerPressed,
     required this.onChangeIconPressed,
+    required this.onCopyMessagePressed,
+    required this.onPasteMessagePressed,
   });
 
   final VoidCallback onDeleteMessagePressed;
@@ -21,6 +23,8 @@ class FukidashiLongPressDialog extends StatelessWidget {
   final VoidCallback onAddMessageBelowPressed;
   final VoidCallback onChangeSpeakerPressed;
   final VoidCallback onChangeIconPressed;
+  final VoidCallback onCopyMessagePressed;
+  final VoidCallback onPasteMessagePressed;
 
   @override
   Widget build(BuildContext context) => SimpleDialog(
@@ -59,7 +63,7 @@ class FukidashiLongPressDialog extends StatelessWidget {
           Navigator.of(context).pop();
           onSynthesizeAllBelow();
         },
-        child: const ListTile(leading: Icon(Icons.graphic_eq_rounded), title: Text('この先すべてを音声合成する')),
+        child: const ListTile(leading: Icon(Icons.graphic_eq_rounded), title: Text('ここから音声合成する')),
       ),
       SimpleDialogOption(
         onPressed: () {
@@ -67,6 +71,20 @@ class FukidashiLongPressDialog extends StatelessWidget {
           onChangeIconPressed();
         },
         child: const ListTile(leading: Icon(Icons.account_circle_rounded), title: Text('アイコンを変更する')),
+      ),
+      SimpleDialogOption(
+        onPressed: () {
+          Navigator.of(context).pop();
+          onCopyMessagePressed();
+        },
+        child: const ListTile(leading: Icon(Icons.forum_rounded), title: Text('ふきだしをコピーする')),
+      ),
+      SimpleDialogOption(
+        onPressed: () {
+          Navigator.of(context).pop();
+          onPasteMessagePressed();
+        },
+        child: const ListTile(leading: Icon(Icons.content_paste_rounded), title: Text('ふきだしを貼り付ける')),
       ),
       SimpleDialogOption(
         onPressed: () {

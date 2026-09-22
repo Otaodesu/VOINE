@@ -1,4 +1,7 @@
 # VOINE
+
+<img src="screenshots/VOINEスクショ_立ち絵は《akihiyo》さん《坂本アヒル》さん《柚木ガオ》さん.png" width="50%"/>
+
 - VOICEVOXをLINE風のチャットUIで遊ぶアプリです。
 - 完全非公式です。
 - GitHubなるものの練習を兼ねています。

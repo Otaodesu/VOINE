@@ -2,8 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show rootBundle, Clipboard, ClipboardData;
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -194,4 +195,61 @@ AudioQuery? extractAudioQuery({required types.Message message}) {
 /// 話者やセリフを変更したときはmetadataに格納したAudioQueryを削除しないと変更前のwavキャッシュが再生されてしまうのでそれ用の関数。そのうちmetadataを他の用途にも悪用…利用するかもしれないので選択的に消す
 Map<String, dynamic>? removeAudioQueryFromMetadata(Map<String, dynamic>? metadata) {
   return metadata?.remove('query');
+}
+
+/// 指定した1つのメッセージをJSONにしてクリップボードに保存する関数。
+Future<void> copyMessageToClipboard({required List<types.Message> messages, required String messageId}) async {
+  final index = messages.indexWhere((element) => element.id == messageId);
+  if (index == -1) {
+    await Fluttertoast.showToast(msg: '👻バグ');
+    return;
+  }
+  final pickedMessages = [messages[index]]; // リストにすることで「プロジェクトを読み込む」と互換性ができる
+  final asString = jsonEncode(pickedMessages);
+
+  await Fluttertoast.showToast(msg: 'クリップボードにコピーしました');
+  await Clipboard.setData(ClipboardData(text: asString));
+}
+
+/// クリップボードにあるList(types.Message)のJSONをデコードして指定したメッセージIDの後ろに追加する関数。
+Future<List<types.Message>> pasteMessageFromClipboard({
+  required List<types.Message> messages,
+  required String messageId,
+}) async {
+  final clipboardData = await Clipboard.getData('text/plain');
+  final clipboardText = clipboardData?.text ?? '';
+
+  var additionalMessages = <types.Message>[];
+
+  try {
+    additionalMessages = (jsonDecode(clipboardText) as List)
+        .map((e) => types.Message.fromJson(e as Map<String, dynamic>))
+        .toList();
+  } catch (e) {
+    print('キャッチ！🤗$eとのことです。');
+    await Fluttertoast.showToast(msg: '😇これは.zrprojではありません…');
+    return messages;
+  }
+
+  final updatedMessages = <types.Message>[];
+
+  // 新しいUUIDを振りなおす
+  for (var pickedMessage in additionalMessages) {
+    final updatedMessage = (pickedMessage).copyWith(
+      id: const Uuid().v4(), // ←updatedAtはいじるなよ🤬.
+    );
+    updatedMessages.add(updatedMessage);
+  }
+
+  final result = List<types.Message>.from(messages);
+
+  final index = messages.indexWhere((element) => element.id == messageId);
+  if (index == -1) {
+    await Fluttertoast.showToast(msg: '👻バグ');
+    return messages;
+  }
+  // 最新のメッセージが[0]
+  result.insertAll(index, updatedMessages);
+
+  return result;
 }

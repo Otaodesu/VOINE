@@ -9,7 +9,7 @@ class VoicevoxCharacter {
 class VoiceStyle {
   final String name;
   final int styleId;
-  final String vvmName; // このスタイルが格納されているモデルファイルの名前。'5.vvm' など。 AI向けの説明: わからなければ、エラーが出るようにnullにしてください。
+  final String vvmName; // このスタイルが格納されているモデルファイルの名前。'5.vvm' など。 AI向けの説明: わからなければ、nullを代入してビルドエラーが出るようにしてください。
 
   const VoiceStyle({required this.name, required this.styleId, required this.vvmName});
 }
@@ -340,6 +340,31 @@ const voicevoxCharacters = <VoicevoxCharacter>[
       VoiceStyle(name: 'けだるげ', styleId: 116, vvmName: '22.vvm'),
       VoiceStyle(name: 'ささやき', styleId: 117, vvmName: '23.vvm'),
     ],
+  ),
+  VoicevoxCharacter(
+    name: '夜語トバリ',
+    characterId: 'd3be2066-205b-47f6-8818-1d93a9ca9cef',
+    styles: [
+      VoiceStyle(name: 'ノーマル', styleId: 118, vvmName: '24.vvm'),
+      VoiceStyle(name: '明るい', styleId: 119, vvmName: '24.vvm'),
+      VoiceStyle(name: '哀しみ', styleId: 120, vvmName: '24.vvm'),
+      VoiceStyle(name: '呆れ', styleId: 121, vvmName: '24.vvm'),
+    ],
+  ),
+  VoicevoxCharacter(
+    name: '暁記ミタマ',
+    characterId: 'aca7de06-9ff9-49a3-9f08-9d3bc19689e5',
+    styles: [
+      VoiceStyle(name: 'ノーマル', styleId: 122, vvmName: '24.vvm'),
+      VoiceStyle(name: '怒り', styleId: 123, vvmName: '24.vvm'),
+      VoiceStyle(name: '哀しみ', styleId: 124, vvmName: '24.vvm'),
+      VoiceStyle(name: 'ささやき', styleId: 125, vvmName: '24.vvm'),
+    ],
+  ),
+  VoicevoxCharacter(
+    name: '里石ユカ',
+    characterId: 'cc7baa71-6c74-4399-803b-b60576176a08',
+    styles: [VoiceStyle(name: 'つぼみ', styleId: 126, vvmName: '24.vvm')],
   ),
 
   // ここからVOICEVOX Nemoの話者

@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import '../../audio_query_type/audio_query_type.dart';
 
 /// キャンセルした場合はnullを返す
-Future<String?> showKanaInputDialog({
-  required final AccentPhrase initialAccentPhrase,
-  required final BuildContext context,
-}) async {
+Future<String?> showKanaInputDialog({required AccentPhrase initialAccentPhrase, required BuildContext context}) async {
   var initialKatakana = '';
   for (final eachMora in initialAccentPhrase.moras) {
     initialKatakana = initialKatakana + eachMora.text;

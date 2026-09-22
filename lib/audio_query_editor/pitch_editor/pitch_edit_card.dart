@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+
 import '../../audio_query_type/audio_query_type.dart';
 
 Widget pitchEditCard({
-  required final AccentPhrase accentPhrase,
-  required final void Function({required int moraIndex, required double newPitch}) onPitchChanged,
-  required final void Function() onPitchChangeEnd,
-  required final void Function({required int moraIndex}) onKanaLabelPressed,
+  required AccentPhrase accentPhrase,
+  required void Function({required int moraIndex, required double newPitch}) onPitchChanged,
+  required void Function() onPitchChangeEnd,
+  required void Function({required int moraIndex}) onKanaLabelPressed,
 }) {
   return Card(
     child: Padding(

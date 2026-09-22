@@ -1,10 +1,7 @@
 import '../../audio_query_type/audio_query_type.dart';
 
 /// プレビュー再生のためにAccentPhrase1つだけのAudioQueryを作る
-AudioQuery pickSelectedAccentPhrase({
-  required final AudioQuery audioQuery,
-  required final int targetAccentPhraseIndex,
-}) {
+AudioQuery pickSelectedAccentPhrase({required AudioQuery audioQuery, required int targetAccentPhraseIndex}) {
   /// AccentPhrasesはミュータブル！ copyWithが必要なのってこの場面なのね
   final pickedAccentPhrase = audioQuery.accentPhrases[targetAccentPhraseIndex];
   final newAudioQuery = AudioQuery(

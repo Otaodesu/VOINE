@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// キャンセルしたらそのまま返す
-Future<String> showMessageRewriteDialog({
-  required final String initialText,
-  required final BuildContext context,
-}) async {
+Future<String> showMessageRewriteDialog({required String initialText, required BuildContext context}) async {
   final textEditingController = TextEditingController(text: initialText);
 
   final String? result = await showDialog<String>(

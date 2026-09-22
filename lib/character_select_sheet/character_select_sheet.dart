@@ -113,7 +113,7 @@ class _CharacterSelectSheetState extends State<CharacterSelectSheet> {
               children: [
                 const SizedBox(width: 8),
                 CircleAvatar(
-                  radius: 18,
+                  radius: 20,
                   backgroundColor: Colors.white,
                   backgroundImage: iconPath == null ? null : FileImage(File(iconPath)),
                   child: iconPath == null ? const Icon(Icons.person_rounded, color: Colors.black12) : null,
