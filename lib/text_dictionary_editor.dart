@@ -1,29 +1,26 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'common_components/alternate_of_kakidashi.dart';
 import 'common_components/text_editing_dialog.dart';
 
-// 読み方辞書=TextDictionary。実態はbeforeをafterに置換するだk…素晴らしいシステム.
-// すっごい文脈依存なtextDictionaryなる表現が繰り返されている！明日にはきっと理解できない🤯.
-
-// 辞書編集画面を呼び出す関数.
-void showDictionaryEditPage(BuildContext context) {
-  Navigator.push(context, MaterialPageRoute(builder: (context) => const _TextDictionaryEditPage()));
-}
-
-class _TextDictionaryEditPage extends StatefulWidget {
-  const _TextDictionaryEditPage();
+/// 読み方辞書編集画面
+class TextDictionaryEditPage extends StatefulWidget {
+  const TextDictionaryEditPage({super.key});
   @override
-  State<_TextDictionaryEditPage> createState() => _TextDictionaryEditPageState();
+  State<TextDictionaryEditPage> createState() => _TextDictionaryEditPageState();
 }
 
-// 読み方辞書編集画面.
-class _TextDictionaryEditPageState extends State<_TextDictionaryEditPage> {
+/// 読み方辞書=TextDictionary。実態はbeforeをafterに置換するだk…素晴らしいシステム.
+/// すっごい文脈依存なtextDictionaryなる表現が繰り返されている！明日にはきっと理解できない🤯.
+class _TextDictionaryEditPageState extends State<TextDictionaryEditPage> {
   List<TextEditingController> beforeControllers = [];
   List<TextEditingController> afterControllers = []; // 文字入力欄コントローラーを格納するリスト。左右独立管理🙈.
 
@@ -49,31 +46,28 @@ class _TextDictionaryEditPageState extends State<_TextDictionaryEditPage> {
   void _handleHamburgerPressed() {
     showDialog<String>(
       context: context,
-      builder:
-          (_) => HamburgerMenuForTextDictionary(
-            onExportDictionaryPressed: _showDictionaryExportView,
-            onImportDictionaryPressed: _letsImportDictionary,
-            onDeduplicatePressed: _deduplicateItems,
-          ),
+      builder: (_) => HamburgerMenuForTextDictionary(
+        onExportDictionaryPressed: _exportDictionary,
+        onImportDictionaryPressed: _letsImportDictionary,
+        onDeduplicatePressed: _deduplicateItems,
+      ),
     );
   }
 
-  void _showDictionaryExportView() {
+  Future<void> _exportDictionary() async {
     final exportingDictionary = <TextDictionaryItem>[];
     for (var i = 0; i <= beforeControllers.length - 1; i++) {
       exportingDictionary.add(TextDictionaryItem(before: beforeControllers[i].text, after: afterControllers[i].text));
     }
     final exportingText = jsonEncode(exportingDictionary);
 
-    showDialog<String>(
-      context: context,
-      builder:
-          (_) => AlternateOfKakidashi(
-            whatYouWantShow: exportingText,
-            whatYouWantSetTitle: 'はいっ、書き出した！🤔',
-            whatWillFileExtensionBe: 'json',
-          ),
-    );
+    // 予言: ファイル名をカスタム可能にしたくなる。そしてファイル名に含まれた "/" で意図しないフォルダに保存してしまう。
+    final folderPath = (await getTemporaryDirectory()).path;
+    final fileName = '${DateFormat('yyyy-MM-dd_HHmmss').format(DateTime.now())}.json';
+    final tempFile = File('$folderPath/$fileName');
+    await tempFile.writeAsString(exportingText);
+
+    await Share.shareXFiles([XFile(tempFile.path)]); // 共有ダイアログを表示する
   }
 
   // 辞書インポート機能。どんなJSONが入ってくるかまるでチェックしてないけどヨシ！😸.
@@ -164,16 +158,15 @@ class _TextDictionaryEditPageState extends State<_TextDictionaryEditPage> {
         radius: const Radius.circular(10),
         child: ListView.builder(
           itemCount: beforeControllers.length,
-          itemBuilder:
-              (context, index) => Row(
-                children: [
-                  const SizedBox(width: 15), // 画面左端の余白はここ.
-                  Expanded(child: TextFormField(controller: beforeControllers[index])),
-                  const Icon((Icons.navigate_next_rounded)),
-                  Expanded(child: TextFormField(controller: afterControllers[index])),
-                  IconButton(onPressed: () => _deleteItem(index), icon: const Icon(Icons.delete_rounded)),
-                ],
-              ),
+          itemBuilder: (context, index) => Row(
+            children: [
+              const SizedBox(width: 15), // 画面左端の余白はここ.
+              Expanded(child: TextFormField(controller: beforeControllers[index])),
+              const Icon((Icons.navigate_next_rounded)),
+              Expanded(child: TextFormField(controller: afterControllers[index])),
+              IconButton(onPressed: () => _deleteItem(index), icon: const Icon(Icons.delete_rounded)),
+            ],
+          ),
         ),
       ),
     ),

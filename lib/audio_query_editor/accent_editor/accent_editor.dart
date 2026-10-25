@@ -69,36 +69,42 @@ class AccentEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 200, // このタイミングで高さを確定してListViewに教えてあげないとエラーになる
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: 8),
-        itemCount: accentPhrases.length,
-        itemBuilder: (context, index) {
-          return accentEditCard(
-            accentPhrase: accentPhrases[index],
-            onAccentChanged: (int value) {
-              _updateAccentPosition(accentPhraseIndex: index, accentPosition: value);
+    return Column(
+      mainAxisAlignment: .center,
+      children: [
+        SizedBox(
+          height: 200, // このタイミングで高さを確定してListViewに教えてあげないとエラーになる
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            itemCount: accentPhrases.length,
+            itemBuilder: (context, index) {
+              return accentEditCard(
+                accentPhrase: accentPhrases[index],
+                onAccentChanged: (int value) {
+                  _updateAccentPosition(accentPhraseIndex: index, accentPosition: value);
+                },
+                onAccentChangeEnd: () {
+                  _handleAccentChangeEnd(accentPhraseIndex: index);
+                },
+                onSplitRightMoraPressed: (int moraIndex) {
+                  _splitRightMora(accentPhraseIndex: index, moraIndex: moraIndex);
+                },
+                onCombineLeftAccentPhrasePressed: () {
+                  _combineRightAccentPhrase(accentPhraseIndex: index - 1); // 1つ左のAccentPhraseの右に結合するってことにする
+                },
+                onCombineRightAccentPhrasePressed: () {
+                  _combineRightAccentPhrase(accentPhraseIndex: index);
+                },
+                onEditKatakanaPressed: () {
+                  _handleEditKatakanaPressed(accentPhraseIndex: index, context: context);
+                },
+              );
             },
-            onAccentChangeEnd: () {
-              _handleAccentChangeEnd(accentPhraseIndex: index);
-            },
-            onSplitRightMoraPressed: (int moraIndex) {
-              _splitRightMora(accentPhraseIndex: index, moraIndex: moraIndex);
-            },
-            onCombineLeftAccentPhrasePressed: () {
-              _combineRightAccentPhrase(accentPhraseIndex: index - 1); // 1つ左のAccentPhraseの右に結合するってことにする
-            },
-            onCombineRightAccentPhrasePressed: () {
-              _combineRightAccentPhrase(accentPhraseIndex: index);
-            },
-            onEditKatakanaPressed: () {
-              _handleEditKatakanaPressed(accentPhraseIndex: index, context: context);
-            },
-          );
-        },
-      ),
+          ),
+        ),
+        const SizedBox(height: 48),
+      ],
     );
   }
 }

@@ -10,6 +10,7 @@ import 'entrance_snackbar.dart';
 import 'length_editor/length_editor.dart';
 import 'pitch_editor/pitch_editor.dart';
 import 'preview_player/preview_player.dart';
+import 'senren_voice/senren_voice.dart';
 import 'voice_params_editor/voice_params_editor.dart';
 import 'voice_params_editor/voice_params_type.dart';
 
@@ -47,10 +48,26 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
   late EditSheetPageEnum _currentPageIndex;
 
   late final PreviewPlayer _previewPlayer;
+  late final SenrenVoice _senrenVoice; // 調声履歴を管理してもらう
 
-  /// プレビューを再生してもらう
-  void _preview(int targetAccentPhraseIndex) {
-    _previewPlayer.requestPlay(audioQuery: _audioQuery, targetAccentPhraseIndex: targetAccentPhraseIndex);
+  /// AccentPhrase1個だけプレビュー再生してもらう
+  void _previewSinglePhrase(int targetAccentPhraseIndex) {
+    _previewPlayer.play(
+      audioQuery: _audioQuery,
+      styleId: widget.styleId,
+      startAccentPhraseIndex: targetAccentPhraseIndex,
+      endAccentPhraseIndex: targetAccentPhraseIndex,
+    );
+  }
+
+  /// AudioQuery全体をプレビュー再生してもらう
+  void _previewAll() {
+    _previewPlayer.play(
+      audioQuery: _audioQuery,
+      styleId: widget.styleId,
+      startAccentPhraseIndex: 0,
+      endAccentPhraseIndex: _audioQuery.accentPhrases.length - 1,
+    );
   }
 
   /// スライダーのonChanged用。見た目を更新するだけ
@@ -87,7 +104,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
   /// AccentEditor用。[_updateAccentAndInferPitchAndLength]はasyncなので、プレビュー再生したいときはawaitしてpitchとlengthの再生成を待つ
   Future<void> _inferPitchAndLengthThenPreview({required int previewAccentPhraseIndex}) async {
     await _updateAccentAndInferPitchAndLength(_audioQuery.accentPhrases);
-    _preview(previewAccentPhraseIndex);
+    _previewSinglePhrase(previewAccentPhraseIndex);
   }
 
   /// AccentEditor用。読みがなを変更したとき、その部分を新しいAccentPhraseで置き換える
@@ -128,7 +145,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
     setState(() {
       _audioQuery = _audioQuery.copyWith(accentPhrases: updatedAccentPhrases);
     });
-    _preview(accentPhraseIndex);
+    _previewSinglePhrase(accentPhraseIndex);
   }
 
   /// LengthEditor用。
@@ -149,7 +166,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
     setState(() {
       _audioQuery = _audioQuery.copyWith(accentPhrases: updatedAccentPhrases);
     });
-    _preview(accentPhraseIndex);
+    _previewSinglePhrase(accentPhraseIndex);
   }
 
   /// VoiceParamsEditor用。
@@ -163,15 +180,41 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
       postPhonemeLength: newParameters.postPhonemeLength,
     );
 
-    _preview(0);
+    _previewSinglePhrase(0);
   }
 
   /// [_previewPlayer]用。
-  void _handleBusyOrFreeUpdated() {
+  void _handlePlayerStateUpdated() {
     if (mounted) {
       setState(() {
         _previewPlayer.isVoicevoxBusy;
+        _previewPlayer.isPlaying;
       });
+    }
+  }
+
+  /// [_senrenVoice]用。
+  Future<void> _showSenrenHistory() async {
+    // _senrenVoice.add(query: _audioQuery, reason: '調声履歴を開いたとき');
+    final restoredQuery = await _senrenVoice.showHistoryDialog(
+      context: context,
+      voicevoxInstance: widget.voicevoxInstance,
+      styleId: widget.styleId,
+    );
+    if (restoredQuery is AudioQuery && mounted) {
+      setState(() {
+        _audioQuery = restoredQuery;
+      });
+    }
+  }
+
+  /// NavigationBar/NavigationRailのタブ切り替えを反映させる
+  void _handleDestinationSelected(int index) {
+    setState(() {
+      _currentPageIndex = EditSheetPageEnum.fromId(index);
+    });
+    if (EditSheetPageEnum.fromId(index) == EditSheetPageEnum.closePage) {
+      Navigator.pop(context); // 編集UIを閉じる
     }
   }
 
@@ -181,16 +224,18 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
     _currentPageIndex = widget.initialPageIndex;
     _audioQuery = widget.initialAudioQuery;
     _previewPlayer = PreviewPlayer(
-      styleId: widget.styleId,
       voicevoxInstance: widget.voicevoxInstance,
-      onBusyOrFreeUpdated: _handleBusyOrFreeUpdated,
+      onStateUpdated: _handlePlayerStateUpdated,
       onPreviewStarted: widget.onPreviewStarted,
     );
+    _senrenVoice = SenrenVoice();
+    _senrenVoice.add(query: _audioQuery, reason: '調声UIを起動したとき');
   }
 
   @override
   void dispose() {
     super.dispose();
+    _previewPlayer.dispose;
     widget.onFeedbackWhenDispose(_audioQuery);
   }
 
@@ -206,7 +251,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
           : switch (_currentPageIndex) {
               EditSheetPageEnum.accentEditPage => 376 + MediaQuery.of(context).padding.bottom,
               EditSheetPageEnum.intonationEditPage => MediaQuery.of(context).size.height * 0.6,
-              EditSheetPageEnum.lengthEditPage => MediaQuery.of(context).size.height * 0.5,
+              EditSheetPageEnum.lengthEditPage => MediaQuery.of(context).size.height * 0.6,
               EditSheetPageEnum.parameterEditPage => MediaQuery.of(context).size.height * 0.7,
               EditSheetPageEnum.closePage => 300,
             },
@@ -226,14 +271,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                     NavigationRailDestination(icon: Icon(Icons.close_rounded), label: Text('閉じる')),
                   ],
                   selectedIndex: _currentPageIndex.id,
-                  onDestinationSelected: (int index) {
-                    setState(() {
-                      _currentPageIndex = EditSheetPageEnum.fromId(index);
-                    });
-                    if (EditSheetPageEnum.fromId(index) == EditSheetPageEnum.closePage) {
-                      Navigator.pop(context); // 編集UIを閉じる
-                    }
-                  },
+                  onDestinationSelected: _handleDestinationSelected,
                   groupAlignment: 0.2, // 本当はNavBarと同様にアイコンを等間隔に配置したい。
                   labelType: NavigationRailLabelType.all,
                 ),
@@ -249,29 +287,36 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                 Row(
                   children: [
                     SizedBox(width: 8),
-                    IconButton(
-                      tooltip: '先頭からストリーミング再生する',
-                      color: Colors.black45,
-                      icon: Icon(Icons.play_arrow_rounded),
-                      onPressed: () {
-                        Fluttertoast.showToast(msg: 'この機能はありません');
-                      },
-                    ),
+                    _previewPlayer.isPlaying
+                        ? IconButton(
+                            tooltip: '再生を停止する',
+                            color: Colors.black45,
+                            icon: Icon(Icons.stop_rounded),
+                            onPressed: () => _previewPlayer.stop(),
+                          )
+                        : IconButton(
+                            tooltip: '先頭からストリーミング再生する',
+                            color: Colors.black45,
+                            icon: Icon(Icons.play_arrow_rounded),
+                            onPressed: () {
+                              _previewAll();
+                              _senrenVoice.add(query: _audioQuery, reason: '先頭から再生開始したとき');
+                            },
+                          ),
                     Expanded(child: SizedBox()),
                     IconButton(
-                      tooltip: 'もとに戻す',
+                      tooltip: '調声履歴を表示する',
                       color: Colors.black45,
-                      icon: Icon(Icons.undo_rounded),
-                      onPressed: () {
-                        Fluttertoast.showToast(msg: 'この機能はありません');
-                      },
+                      icon: Icon(Icons.history_rounded),
+                      onPressed: _showSenrenHistory,
                     ),
                     IconButton(
-                      tooltip: 'やり直す',
+                      tooltip: '調声履歴に追加する',
                       color: Colors.black45,
-                      icon: Icon(Icons.redo_rounded),
+                      icon: Icon(Icons.bookmark_border_rounded),
                       onPressed: () {
-                        Fluttertoast.showToast(msg: 'この機能はありません');
+                        _senrenVoice.add(query: _audioQuery, reason: '保存ボタンをタップしたとき');
+                        Fluttertoast.showToast(msg: '調声履歴に追加しました');
                       },
                     ),
                     SizedBox(width: 8),
@@ -282,30 +327,24 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                 Expanded(
                   // enumに連動してページを切り替える
                   child: switch (_currentPageIndex) {
-                    EditSheetPageEnum.accentEditPage => Column(
-                      mainAxisAlignment: .center,
-                      children: [
-                        AccentEditor(
-                          accentPhrases: _audioQuery.accentPhrases,
-                          pleaseUpdateThenInferPitchAndLength: _updateAccentAndInferPitchAndLength,
-                          pleaseApplyKatakanaEdit: _applyKatakanaEdit,
-                          pleaseInferPitchAndLengthThenPreview: _inferPitchAndLengthThenPreview,
-                        ),
-                        const SizedBox(height: 48),
-                      ],
+                    EditSheetPageEnum.accentEditPage => AccentEditor(
+                      accentPhrases: _audioQuery.accentPhrases,
+                      pleaseUpdateThenInferPitchAndLength: _updateAccentAndInferPitchAndLength,
+                      pleaseApplyKatakanaEdit: _applyKatakanaEdit,
+                      pleaseInferPitchAndLengthThenPreview: _inferPitchAndLengthThenPreview,
                     ),
 
                     EditSheetPageEnum.intonationEditPage => PitchEditor(
                       accentPhrases: _audioQuery.accentPhrases,
                       pleaseUpdatePitch: _updateAccentPhrases,
-                      onPitchChangeEnd: _preview,
+                      onPitchChangeEnd: _previewSinglePhrase,
                       pleaseResetThisPitch: _resetPitchThenPreview,
                     ),
 
                     EditSheetPageEnum.lengthEditPage => LengthEditor(
                       accentPhrases: _audioQuery.accentPhrases,
                       pleaseUpdateLength: _updateAccentPhrases,
-                      onLengthChangeEnd: _preview,
+                      onLengthChangeEnd: _previewSinglePhrase,
                       pleaseResetThisLength: _resetLengthThenPreview,
                     ),
 
@@ -338,14 +377,7 @@ class _AudioQueryEditorState extends State<AudioQueryEditor> {
                           NavigationDestination(icon: Icon(Icons.close_rounded), label: '閉じる'),
                         ],
                         selectedIndex: _currentPageIndex.id,
-                        onDestinationSelected: (int index) {
-                          setState(() {
-                            _currentPageIndex = EditSheetPageEnum.fromId(index);
-                          });
-                          if (EditSheetPageEnum.fromId(index) == EditSheetPageEnum.closePage) {
-                            Navigator.pop(context); // 編集UIを閉じる
-                          }
-                        },
+                        onDestinationSelected: _handleDestinationSelected,
                       ),
 
                       if (_previewPlayer.isVoicevoxBusy) LinearProgressIndicator(minHeight: 2),

@@ -9,6 +9,7 @@ class HamburgerMenuForChat extends StatelessWidget {
     required this.onDeleteAllMessagesPressed,
     required this.onImportProjectPressed,
     required this.onEditTextDictionaryPressed,
+    required this.onShowSettingsPagePressed,
   });
 
   final VoidCallback onExportProjectPressed;
@@ -16,6 +17,7 @@ class HamburgerMenuForChat extends StatelessWidget {
   final VoidCallback onExportAsTextPressed;
   final VoidCallback onImportProjectPressed;
   final VoidCallback onEditTextDictionaryPressed;
+  final VoidCallback onShowSettingsPagePressed;
 
   @override
   Widget build(BuildContext context) => SimpleDialog(
@@ -37,6 +39,12 @@ class HamburgerMenuForChat extends StatelessWidget {
         onPressed: onEditTextDictionaryPressed,
         child: const ListTile(leading: Icon(Icons.import_contacts_rounded), title: Text('読み方辞書を開く')),
       ),
+
+      SimpleDialogOption(
+        onPressed: onShowSettingsPagePressed,
+        child: const ListTile(leading: Icon(Icons.settings_rounded), title: Text('設定を開く')),
+      ),
+
       SimpleDialogOption(
         onPressed: onDeleteAllMessagesPressed,
         child: const ListTile(leading: Icon(Icons.delete_forever_rounded), title: Text('すべて削除する')),

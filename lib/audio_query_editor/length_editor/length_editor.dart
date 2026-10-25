@@ -32,9 +32,12 @@ class LengthEditor extends StatelessWidget {
       context: context,
       builder: (BuildContext context) {
         return LengthTuningTechniquesDialog(
+          accentPhrases: accentPhrases,
+          accentPhraseIndex: accentPhraseIndex,
           onResetLengthPressed: () {
             pleaseResetThisLength(accentPhraseIndex: accentPhraseIndex);
           },
+          pleaseUpdateAccentPhrases: pleaseUpdateLength,
         );
       },
     );

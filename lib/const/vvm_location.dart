@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'final.dart';
 
 Future<Directory> navigateVvmDirectory() async {
-  return Directory('${(await getApplicationSupportDirectory()).path}/model/vvm-0_16_4');
+  return Directory('${(await getApplicationSupportDirectory()).path}/model/vvm-0_17_0');
 }
 
 /// 実際にファイルが保存されているかにかかわらず返すので取り扱い注意！

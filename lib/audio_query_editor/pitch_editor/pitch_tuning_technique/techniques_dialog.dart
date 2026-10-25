@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../audio_query_type/audio_query_type.dart';
+import 'calm_down.dart';
+import 'cheer_up.dart';
 import 'konnnichiha.dart';
 
 class PitchTuningTechniquesDialog extends StatelessWidget {
@@ -29,7 +31,7 @@ class PitchTuningTechniquesDialog extends StatelessWidget {
         child: const ListTile(
           leading: Icon(Icons.rotate_left_rounded),
           title: Text('ここだけリセット'),
-          subtitle: Text('選択中のアクセント句のイントネーションをリセットします'), // 公式エディタのキーボードショートカット名より
+          subtitle: Text('このアクセント句のイントネーションをリセットします'), // 公式エディタのキーボードショートカット名より
         ),
       ),
 
@@ -49,6 +51,32 @@ class PitchTuningTechniquesDialog extends StatelessWidget {
             subtitle: Text('5文字の最後を平坦にします。低い声で効果的。'),
           ),
         ),
+
+      SimpleDialogOption(
+        onPressed: () {
+          Navigator.of(context).pop();
+          final updatedAccentPhrases = cheerUp(accentPhrases: accentPhrases, index: accentPhraseIndex);
+          pleaseUpdateAccentPhrases(updatedAccentPhrases);
+        },
+        child: const ListTile(
+          leading: Icon(Icons.mood_rounded),
+          title: Text('テンション上げる（2%）'),
+          subtitle: Text('ちょっと増やします'),
+        ),
+      ),
+
+      SimpleDialogOption(
+        onPressed: () {
+          Navigator.of(context).pop();
+          final updatedAccentPhrases = calmDown(accentPhrases: accentPhrases, index: accentPhraseIndex);
+          pleaseUpdateAccentPhrases(updatedAccentPhrases);
+        },
+        child: const ListTile(
+          leading: Icon(Icons.mood_bad_rounded),
+          title: Text('テンション下げる（2%）'),
+          subtitle: Text('ちょっと減らします'),
+        ),
+      ),
     ],
   );
 }

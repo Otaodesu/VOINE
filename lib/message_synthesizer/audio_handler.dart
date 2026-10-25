@@ -1,12 +1,6 @@
-import 'dart:io';
-
 import 'package:audio_service/audio_service.dart';
-import 'package:just_audio/just_audio.dart';
 
 import '../character_select_sheet/user_icon.dart' show loadUserIconMap;
-
-// audio_serviceを導入し、通知バーから一時停止/スキップを行えるようにした。
-// https://github.com/suragch/flutter_audio_service_demo/blob/master/final/lib/services/audio_handler.dart (8ae2d18) より。まるごと引っ張ってきた
 
 /// audio_serviceを起動してインスタンスを取得する関数
 Future<MyAudioHandler> initAudioService() async {
@@ -22,160 +16,133 @@ Future<MyAudioHandler> initAudioService() async {
 }
 
 class MyAudioHandler extends BaseAudioHandler {
-  final _player = AudioPlayer(); // just_audioをラッピングして動作を監視することでOSとの連携が可能になる…という解釈…？
+  // OS/通知からの操作を受け取るコールバック
+  void Function()? onPlayPressed;
+  void Function()? onPausePressed;
+  void Function()? onSkipToNextPressed;
+  void Function()? onSkipToPreviousPressed;
+  void Function(Duration position)? onSeeked;
+  void Function()? onStopPressed;
+  void Function()? onTaskRemovedCallback;
 
   MyAudioHandler() {
-    _notifyAudioHandlerAboutPlaybackEvents();
-    _listenForDurationChanges();
-    _listenForCurrentSongIndexChanges();
-    _listenForSequenceStateChanges();
+    // 初期状態の設定
+    playbackState.add(
+      PlaybackState(
+        controls: [MediaControl.skipToPrevious, MediaControl.play, MediaControl.skipToNext],
+        androidCompactActionIndices: const [0, 1, 2],
+        systemActions: const {MediaAction.seek},
+        processingState: AudioProcessingState.idle,
+        playing: false,
+      ),
+    );
   }
 
-  /// MediaItemとかいう型をできるだけ取り扱わなくて済むようにここに変換処理を隠した。[addQueueItem]自体はなんかaudio_serviceと結びついてそうなので破壊しないことにした
-  Future<void> addVoiceFileToQueue({
-    required File voiceFile,
+  /// 再生中の楽曲情報を外部から設定
+  Future<void> setMusicInfo({
+    required String id,
     required String textForDisplay,
     required int styleId,
+    required String artist,
+    Duration? duration,
   }) async {
-    // アルバムアートのかわりにユーザーアイコンを表示する。密結合！ でも面白そうだったから…
     final iconMap = await loadUserIconMap();
     final iconPath = iconMap[styleId];
+    final iconUri = (iconPath != null) ? Uri.file(iconPath) : null;
 
-    final Uri? iconUri;
+    final item = MediaItem(id: id, title: textForDisplay, artist: artist, artUri: iconUri, duration: duration);
 
-    if (iconPath == null) {
-      iconUri = null;
-    } else {
-      iconUri = Uri.file(iconPath);
-    }
-
-    await addQueueItem(MediaItem(id: voiceFile.path, title: textForDisplay, album: '音声合成中プレイリスト', artUri: iconUri));
+    mediaItem.add(item);
   }
 
-  void _notifyAudioHandlerAboutPlaybackEvents() {
-    _player.playbackEventStream.listen((PlaybackEvent event) {
-      playbackState.add(
-        playbackState.value.copyWith(
-          controls: [
-            MediaControl.skipToPrevious,
-            if (_player.playing) MediaControl.pause else MediaControl.play,
-            MediaControl.skipToNext,
-          ],
-          androidCompactActionIndices: const [0, 1, 2], // controlsの項目数減らしてみたのでそれに追従
-          systemActions: const {MediaAction.seek},
-          processingState: const {
-            ProcessingState.idle: AudioProcessingState.idle,
-            ProcessingState.loading: AudioProcessingState.loading,
-            ProcessingState.buffering: AudioProcessingState.buffering,
-            ProcessingState.ready: AudioProcessingState.ready,
-            ProcessingState.completed: AudioProcessingState.completed,
-          }[_player.processingState]!,
-          playing: _player.playing,
-          updatePosition: _player.position,
-          bufferedPosition: _player.bufferedPosition,
-          queueIndex: event.currentIndex,
-        ),
-      );
-    });
-  }
-
-  void _listenForDurationChanges() {
-    _player.durationStream.listen((duration) {
-      var index = _player.currentIndex;
-      final newQueue = queue.value;
-      if (index == null || newQueue.isEmpty) return;
-      if (_player.shuffleModeEnabled) {
-        index = _player.shuffleIndices.indexOf(index);
-      }
-      final oldMediaItem = newQueue[index];
-      final newMediaItem = oldMediaItem.copyWith(duration: duration);
-      newQueue[index] = newMediaItem;
-      queue.add(newQueue);
-      mediaItem.add(newMediaItem);
-    });
-  }
-
-  void _listenForCurrentSongIndexChanges() {
-    _player.currentIndexStream.listen((index) {
-      final playlist = queue.value;
-      if (index == null || playlist.isEmpty) return;
-      if (_player.shuffleModeEnabled) {
-        index = _player.shuffleIndices.indexOf(index);
-      }
-      mediaItem.add(playlist[index]);
-    });
-  }
-
-  void _listenForSequenceStateChanges() {
-    _player.sequenceStateStream.listen((SequenceState? sequenceState) {
-      final sequence = sequenceState?.effectiveSequence;
-      if (sequence == null || sequence.isEmpty) return;
-      final items = sequence.map((source) => source.tag as MediaItem);
-      queue.add(items.toList());
-    });
-  }
-
-  @override
-  Future<void> addQueueItem(MediaItem mediaItem) async {
-    // manage Just Audio
-    final audioSource = AudioSource.file(
-      mediaItem.id, // これがファイルパス
-      tag: mediaItem,
+  /// アイドル（再生終了/停止）状態に更新
+  void setIdle() {
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [MediaControl.skipToPrevious, MediaControl.play, MediaControl.skipToNext],
+        systemActions: const {MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: AudioProcessingState.idle,
+        playing: false,
+        updatePosition: Duration.zero,
+      ),
     );
-    await _player.addAudioSource(audioSource);
+  }
 
-    // notify system
-    final newQueue = queue.value..add(mediaItem);
-    queue.add(newQueue);
+  /// 再生位置や再生/停止状態を外部から更新
+  void setPosition({
+    required Duration position,
+    bool isPlaying = true,
+    AudioProcessingState processingState = AudioProcessingState.ready,
+  }) {
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          MediaControl.skipToPrevious,
+          if (isPlaying) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+        ],
+        systemActions: const {MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: processingState,
+        playing: isPlaying,
+        updatePosition: position,
+      ),
+    );
+  }
+
+  /// 再生/停止状態のみを外部から更新
+  void setPlayingOrNot(bool isPlaying) {
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          MediaControl.skipToPrevious,
+          if (isPlaying) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+        ],
+        playing: isPlaying,
+        // 切り替え時点の再生位置で同期させる（重要）
+        updatePosition: playbackState.value.position,
+      ),
+    );
+  }
+
+  // --- OS / 通知からのアクションハンドラ ---
+
+  @override
+  Future<void> play() async {
+    onPlayPressed?.call();
   }
 
   @override
-  Future<void> removeQueueItemAt(int index) async {
-    // manage Just Audio
-    await _player.removeAudioSourceAt(index);
-
-    // notify system
-    final newQueue = queue.value..removeAt(index);
-    queue.add(newQueue);
+  Future<void> pause() async {
+    onPausePressed?.call();
   }
 
   @override
-  Future<void> play() => _player.play();
-
-  @override
-  Future<void> pause() => _player.pause();
-
-  @override
-  Future<void> seek(Duration position) => _player.seek(position);
-
-  @override
-  Future<void> skipToQueueItem(int index) async {
-    if (index < 0 || index >= queue.value.length) return;
-    if (_player.shuffleModeEnabled) {
-      index = _player.shuffleIndices[index];
-    }
-    await _player.seek(Duration.zero, index: index);
+  Future<void> seek(Duration position) async {
+    onSeeked?.call(position);
   }
 
   @override
-  Future<void> skipToNext() => _player.seekToNext();
+  Future<void> skipToNext() async {
+    onSkipToNextPressed?.call();
+  }
 
   @override
-  Future<void> skipToPrevious() => _player.seekToPrevious();
+  Future<void> skipToPrevious() async {
+    onSkipToPreviousPressed?.call();
+  }
 
   @override
   Future<void> stop() async {
-    await _player.stop();
-    return super.stop();
+    onStopPressed?.call();
+    await super.stop();
   }
 
-  // アプリを閉じたときに通知パネルに残らないようにする
   @override
-  Future<void> onTaskRemoved() {
-    _player.dispose();
-    return super.onTaskRemoved();
+  Future<void> onTaskRemoved() async {
+    onTaskRemovedCallback?.call();
+    await super.onTaskRemoved();
   }
 }
-
-// （下ほど新しいコメント）
-// プレイリストが空のとき.playするとプレイリストに追加されるまで待つモードになる。アプリの外からは再生中として扱われるので待ちかねてYouTube見始めると追加しても鳴り始めない.

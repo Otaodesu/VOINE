@@ -8,8 +8,8 @@ import 'function.dart';
 import 'voicevox_controller.dart' show tryToFindWavCache;
 
 /// ふきだしをタップしたときの生成済みキャッシュからの再再生と連続再生を制御するクラス
-class ChatMessageReplayer {
-  ChatMessageReplayer({required this.returnBorrowedMessage});
+class MessageReplayer {
+  MessageReplayer({required this.returnBorrowedMessage});
 
   /// 連続再生時のふきだし非表示/再表示を「メッセージをこのクラスに貸す/UIに再表示するタイミングで返してもらう」というやり取りで表現してみた
   final Function(types.Message) returnBorrowedMessage; // コールバックで返却する

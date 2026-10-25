@@ -19,8 +19,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: 3.13.4
-  flutter: 3.47.5
+  sdk: 3.13.5
+  flutter: 3.47.7
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -59,6 +59,7 @@ dependencies:
   url_launcher: ^6.3.2
   flutter_displaymode: ^0.7.0
   flutter_launcher_icons: ^0.14.4
+  flutter_sound: ^9.30.0
 
   voicevox_flutter:
     path: ../voicevox_flutter # 😆ビルドする前に、voicevox_flutterライブラリのフォルダパスに書き換えてください
@@ -84,7 +85,6 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
-    - assets/messages.json
     - assets/open_jtalk_dic_utf_8-1.11/
 
   # An image asset can refer to one or more resolution-specific "variants", see

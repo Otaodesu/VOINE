@@ -1,97 +1,156 @@
 import 'dart:async';
 
+import 'package:flutter_sound/flutter_sound.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:just_audio/just_audio.dart';
 
 import '../../audio_query_type/audio_query_type.dart';
+import '../../message_synthesizer/chunk_duration_preference.dart';
 import '../../voicevox_controller.dart';
-import 'pick_accent_phrase.dart';
+import 'phrase_start_duration.dart';
 
-/// 生成中に複数のリクエストが送られてきた場合は最後のリクエストにのみ反応する
-/// これによって変更前のAudioQueryの音が鳴ってしまう不自然なパターンを減らせるはず
 class PreviewPlayer {
-  PreviewPlayer({
-    required this.styleId,
-    required this.voicevoxInstance,
-    required this.onBusyOrFreeUpdated,
-    required this.onPreviewStarted,
-  }) {
-    _previewPlayDaemon();
-  }
+  PreviewPlayer({required this.voicevoxInstance, required this.onStateUpdated, required this.onPreviewStarted});
 
   final VoicevoxFlutterController voicevoxInstance;
-  final int styleId;
 
   /// プレビュー再生が始まったタイミングで通知する
   final void Function() onPreviewStarted;
 
-  ///[isVoicevoxBusy]の値を更新したときに通知する（手動）
-  final void Function() onBusyOrFreeUpdated;
+  /// UIの状態を更新したいときに通知する
+  final void Function() onStateUpdated;
+
   bool isVoicevoxBusy = false;
+  bool isPlaying = false;
 
-  final _player = AudioPlayer();
-  AudioQuery? _previewRequestedAudioQuery;
+  final _soundPlayer = FlutterSoundPlayer();
+  StreamSubscription<PlaybackDisposition>? _progressSubscription;
 
-  /// 史上最悪のギミック。変数名を長くすることで闇を覆い隠そうとしている
-  final _previewRequestedAudioQueryUpdatedCompleters = <Completer>[Completer()];
+  /// 同時に2つ以上音声合成/再生しないようにIDで制御する
+  DateTime? _synthesisStartTimeAsRequestId;
 
-  /// 実際に音が鳴るかはタイミング次第！祈ってください。(pray)
-  void requestPlay({required AudioQuery audioQuery, required int targetAccentPhraseIndex}) {
-    _previewRequestedAudioQuery = pickSelectedAccentPhrase(
+  /// ストリーミング音声合成を利用してプレビュー再生する！
+  void play({
+    required AudioQuery audioQuery,
+    required int styleId,
+    required int startAccentPhraseIndex,
+    required int endAccentPhraseIndex,
+  }) async {
+    await _soundPlayer.stopPlayer();
+
+    final startDuration = calculatePhraseStartDuration(
       audioQuery: audioQuery,
-      targetAccentPhraseIndex: targetAccentPhraseIndex,
+      accentPhraseIndex: startAccentPhraseIndex,
     );
 
-    if (!_previewRequestedAudioQueryUpdatedCompleters.last.isCompleted) {
-      _previewRequestedAudioQueryUpdatedCompleters.last.complete();
+    final endDuration = calculatePhraseStartDuration(
+      audioQuery: audioQuery,
+      accentPhraseIndex: endAccentPhraseIndex + 1, // AccentPhraseの「開始」タイミングを算出する関数のため
+    );
+
+    // とりま: calculatePhraseStartDurationには+方向の誤差があり、実際の音声の長さを超えるDurationをendに突っ込んでエラーになるため
+    final trick = endAccentPhraseIndex == audioQuery.accentPhrases.length - 1 ? null : endDuration;
+
+    isVoicevoxBusy = true;
+    onStateUpdated();
+
+    final chunkDuration = await loadChunkDurationSetting();
+
+    final stream = await voicevoxInstance.audioQueryToPCMStream(
+      audioQuery: audioQuery,
+      styleId: styleId,
+      chunkDuration: chunkDuration,
+      start: startDuration,
+      end: trick,
+    );
+
+    if (stream == null) {
+      await Fluttertoast.showToast(msg: 'エラー: 音声モデルが必要です');
+      return;
     }
+
+    final mySynthesisStartTime = DateTime.now();
+    _synthesisStartTimeAsRequestId = mySynthesisStartTime;
+
+    var isFirstChunk = true;
+
+    try {
+      await for (final chunk in stream) {
+        /// 自分の開始時刻と異なる時刻が [_synthesisStartTimeAsRequestId] に入っていたら同時に動かないように停止する
+        if (_synthesisStartTimeAsRequestId != mySynthesisStartTime) {
+          break;
+        }
+
+        if (isFirstChunk) {
+          isFirstChunk = false;
+
+          if (!_soundPlayer.isOpen()) {
+            await _soundPlayer.openPlayer();
+          }
+
+          await _soundPlayer.startPlayerFromStream(
+            codec: Codec.pcm16,
+            numChannels: 1,
+            sampleRate: 24000,
+            bufferSize: 1024,
+            interleaved: true,
+          );
+
+          final audioDuration = endDuration - startDuration;
+          await _subscribePlayerState(audioDuration: audioDuration);
+
+          if (audioDuration > Duration(seconds: 1)) {
+            isPlaying = true; // 短い音声をプレビューすると再生ボタンがチカチカ切り替わるため
+          }
+          onPreviewStarted();
+          onStateUpdated();
+        }
+
+        // チャンクを流し込む
+        _soundPlayer.uint8ListSink?.add(chunk);
+      }
+    } catch (error) {
+      await Fluttertoast.showToast(msg: 'エラー: $error');
+    }
+
+    isVoicevoxBusy = false;
+    onStateUpdated();
   }
 
-  Future<void> _previewPlayDaemon() async {
-    while (true) {
-      print('👻プレビュー待機を開始します👻');
-      await _previewRequestedAudioQueryUpdatedCompleters.last.future;
-      print('👻プレビュー対象が更新されました👻');
+  /// チャンクの追加が終わった後も動いてプレーヤーが再生完了するまで監視する
+  Future<void> _subscribePlayerState({required Duration audioDuration}) async {
+    // 購読間隔を設定
+    await _soundPlayer.setSubscriptionDuration(const Duration(milliseconds: 100));
 
-      final pickedQuery = _previewRequestedAudioQuery;
+    // 既存の購読があればキャンセルして再登録
+    await _progressSubscription?.cancel();
 
-      if (pickedQuery == null) {
-        _previewRequestedAudioQueryUpdatedCompleters.add(Completer());
-        continue;
+    _progressSubscription = _soundPlayer.onProgress?.listen((event) async {
+      final position = event.position;
+      if (position >= audioDuration) {
+        isPlaying = false;
+        onStateUpdated();
+
+        await _soundPlayer.stopPlayer();
       }
+    });
+  }
 
-      // 問答無用で縮める
-      final optimizedQuery = pickedQuery.copyWith(prePhonemeLength: 0.05, postPhonemeLength: 0.05);
+  void stop() async {
+    _synthesisStartTimeAsRequestId = null;
 
-      var cache = await tryToFindWavCache(optimizedQuery);
+    // サブスクリプションを破棄する
+    await _progressSubscription?.cancel();
+    _progressSubscription = null;
+    await _soundPlayer.stopPlayer();
+    isPlaying = false;
+    onStateUpdated();
+  }
 
-      if (cache == null) {
-        isVoicevoxBusy = true;
-        onBusyOrFreeUpdated();
+  void dispose() async {
+    _synthesisStartTimeAsRequestId = null;
 
-        cache = await voicevoxInstance.audioQueryToWav(audioQuery: optimizedQuery, styleId: styleId);
-
-        isVoicevoxBusy = false;
-        onBusyOrFreeUpdated();
-      }
-
-      if (cache == null) {
-        await Fluttertoast.showToast(msg: 'エラー: 音声モデルが必要です');
-        _previewRequestedAudioQueryUpdatedCompleters.add(Completer());
-        continue;
-      }
-
-      // 生成中にリクエストが変更された場合は再生しない。もったいないけど…
-      if (pickedQuery != _previewRequestedAudioQuery) {
-        continue;
-      }
-
-      await _player.setFilePath(cache.path);
-      unawaited(_player.play());
-      onPreviewStarted();
-
-      _previewRequestedAudioQueryUpdatedCompleters.add(Completer());
-      // Completerは一度completedにすると再利用できないので、リストにして新品を追加し続けることで解決した👻
-    }
+    await _progressSubscription?.cancel();
+    _progressSubscription = null;
+    await _soundPlayer.closePlayer();
   }
 }

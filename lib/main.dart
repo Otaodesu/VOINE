@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -25,12 +24,12 @@ import 'chat_page_components/hamburger_menu_for_chat.dart';
 import 'chat_page_components/image_message_long_press_dialog.dart';
 import 'chat_page_components/message_rewrite_dialog.dart';
 import 'chat_page_components/text_message_long_press_dialog.dart';
-import 'common_components/alternate_of_kakidashi.dart';
 import 'common_components/text_editing_dialog.dart';
 import 'const/app_theme.dart';
 import 'function.dart';
 import 'message_synthesizer/message_synthesizer.dart'; // これで自作のファイルを行き来できるみたい.
 import 'replayer.dart';
+import 'settings_page/settings_page.dart';
 import 'text_dictionary_editor.dart';
 import 'voicevox_controller.dart';
 import 'vvm_downloader/confirmation_dialog.dart';
@@ -77,8 +76,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   late final VoicevoxFlutterController _voicevoxInstance;
 
-  late final SynthesizerForChat _synthesizerChan; // 音声合成を担当するシンセサイザーちゃん爆誕。
-  late final ChatMessageReplayer _playerKun; // 再再生を担当するプレーヤーくん。あとで初期化する。
+  late final MessageSynthesizer _synthesizerChan; // 音声合成を担当するシンセサイザーちゃん爆誕。
+  late final MessageReplayer _playerKun; // 再再生を担当するプレーヤーくん。あとで初期化する。
 
   @override
   void initState() {
@@ -87,9 +86,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   void _initialize() async {
-    final loadedMessages = await loadDefaultMessagesOrResume();
+    final loadedMessages = await resumeMessages();
     setState(() {
-      _messages = loadedMessages;
+      _messages = loadedMessages ?? [];
     });
 
     WidgetsBinding.instance.addObserver(this); // didChangeAppLifecycleStateのために
@@ -98,112 +97,71 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
     // VoicevoxFlutterControllerのインスタンスを作って_synthesizerChanに渡す
     _voicevoxInstance = VoicevoxFlutterController();
-    _synthesizerChan = SynthesizerForChat(voicevoxInstance: _voicevoxInstance);
 
-    _playerKun = ChatMessageReplayer(
-      returnBorrowedMessage: (types.Message received) {
-        print('😂メッセージID: ${received.id}、おかえり…！');
-        _addMessage(received);
-
-        // 安易な発想で実装: 左下の入力中の話者のアイコンも自動的に切り替わったら素敵でしょう？
-        if (received.author.imageUrl != null && received.author.id == _user.id) {
-          final updatedUser = (_user).copyWith(imageUrl: received.author.imageUrl);
-          setState(() {
-            _user = updatedUser;
-          });
-        }
-      },
+    _synthesizerChan = MessageSynthesizer(
+      messages: _messages, // 参照渡し🤗
+      voicevoxInstance: _voicevoxInstance,
+      updateMessageToSent: _updateMessageToSent,
+      updateMessageToError: _updateMessageToErrorAndShowVvmDownloadRecommendationSnackBar,
+      updateMessageToSeen: _updateMessageToSeen,
     );
 
-    _sequentialSynthesizeDaemon(); // Draemonではない.
+    _playerKun = MessageReplayer(returnBorrowedMessage: _handleReturnedMessageFromReplayer);
   }
 
-  // クルクルが表示されているmessageを常時探して見つけ次第音声合成する。
-  void _sequentialSynthesizeDaemon() async {
-    while (true) {
-      // 表示上の上から順に探す。BSはBeforeSynthesize🙄
-      final indexBS = _messages.lastIndexWhere(((element) => element.status == types.Status.sending));
+  @override
+  void dispose() {
+    _synthesizerChan.dispose();
+    WidgetsBinding.instance.removeObserver(this); // didChangeAppLifecycleStateのため
+    super.dispose();
+  }
 
-      if (indexBS == -1) {
-        await Future.delayed(const Duration(seconds: 1));
-        continue; // 無限ループしてチェックを続ける
-      }
-
-      final targetMessageBS = _messages[indexBS];
-
-      // types.ImageMessageなどからは音声合成できないので、.seenに書き換えて処理したことにする。禍根: 勝手にseenになってしまう！
-      if (targetMessageBS is! types.TextMessage) {
-        final updatedMessage = (targetMessageBS).copyWith(status: types.Status.seen);
-        setState(() {
-          _messages[indexBS] = updatedMessage;
-        });
-        print('👺音声合成デーモンが${targetMessageBS.toString()}を勝手にseenにしました！');
-        continue;
-      }
-
-      final targetMessageId = _messages[indexBS].id; // 音声合成している隙にメッセージのindexが変わるかもしれないのでmessageIDで追尾する
-
-      final AudioQuery? audioQuery; // 音声合成できなかった場合はnullにする
-
-      // メッセージにAudioQueryがすでに格納されている場合はそれを使って生成する
-      final existingQuery = extractAudioQuery(message: targetMessageBS);
-      if (existingQuery is AudioQuery) {
-        final isSuccess = await _synthesizerChan.synthesizeFromAudioQuery(
-          audioQuery: existingQuery,
-          speakerId: targetMessageBS.author.updatedAt ?? 3,
-          textForDisplay: targetMessageBS.text,
-        );
-
-        if (isSuccess) {
-          audioQuery = existingQuery;
-        } else {
-          audioQuery = null;
-        }
-      } else {
-        audioQuery = await _synthesizerChan.synthesizeFromText(
-          text: targetMessageBS.text,
-          speakerId: targetMessageBS.author.updatedAt ?? 3,
-        );
-      }
-
-      // ↕音声合成完了までの時間経過あり.
-
-      // 結果を反映させていく
-      final indexAS = _messages.indexWhere((element) => element.id == targetMessageId); // AfterSynthesize.
-      if (indexAS == -1) {
-        print('🤯メッセージが…なくなってる！');
-        continue;
-      }
-
-      final types.Message updatedMessage;
-
-      if (audioQuery is AudioQuery) {
-        final querySavedMessage = injectAudioQuery(message: _messages[indexAS], audioQuery: audioQuery);
-        updatedMessage = (querySavedMessage).copyWith(status: types.Status.sent);
-      } else {
-        // 改造時にチェック: existingQueryの音声合成に失敗したとき、それが失われないようにする
-        updatedMessage = (_messages[indexAS]).copyWith(status: types.Status.error);
-      }
-
-      setState(() {
-        _messages[indexAS] = updatedMessage;
-      });
-
-      if (audioQuery == null) {
-        // 音声合成に失敗したということは音声モデルが未ダウンロードということなので、ダウンロード画面に誘導するSnackBarを表示する
-        _showVvmDownloadRecommendationSnackBar(styleId: targetMessageBS.author.updatedAt ?? 3);
-      }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    print('🤖ライフサイクル: $state');
+    if (state == AppLifecycleState.inactive) {
+      // 次回起動時につづきから編集（レジューム）できるようにオートセーブする
+      // .pausedや.detachedはタスクビューから終了させたとき発動しなかったので.inactiveにした
+      saveMessagesForResume(_messages);
     }
   }
 
-  void _showVvmDownloadRecommendationSnackBar({required int styleId}) {
+  void _addMessage(types.Message message) {
+    setState(() {
+      _messages.insert(0, message);
+    });
+  }
+
+  /// 生成が完了したとき: メッセージにAudioQueryを入れてstatus表示をチェックマークにする
+  void _updateMessageToSent({required String id, required AudioQuery query}) {
+    final index = _messages.indexWhere((element) => element.id == id);
+    if (index == -1) return;
+
+    final querySavedMessage = injectAudioQuery(message: _messages[index], audioQuery: query);
+    final updatedMessage = (querySavedMessage).copyWith(status: types.Status.sent);
+
+    setState(() {
+      _messages[index] = updatedMessage;
+    });
+  }
+
+  /// 生成できなかったとき: 音声モデルが未ダウンロードということなので(🤔)、ダウンロード画面に誘導するSnackBarを表示する
+  void _updateMessageToErrorAndShowVvmDownloadRecommendationSnackBar(String id) {
+    final index = _messages.indexWhere((element) => element.id == id);
+    if (index == -1) return;
+
+    final updatedMessage = (_messages[index]).copyWith(status: types.Status.error);
+    setState(() {
+      _messages[index] = updatedMessage;
+    });
+
     // ダウンロードするダイアログを表示する関数を準備しておく
     Future<void> showVvmDownloader() async {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       await showDialog(
         context: context,
         builder: (BuildContext context) {
-          return DownloadConfirmationDialog(styleId: styleId);
+          return DownloadConfirmationDialog(styleId: updatedMessage.author.updatedAt ?? 3);
         },
       );
     }
@@ -225,26 +183,29 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     );
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this); // didChangeAppLifecycleStateのため
-    super.dispose();
-  }
+  /// 生成をスキップしたとき
+  void _updateMessageToSeen(String id) {
+    final index = _messages.indexWhere((element) => element.id == id);
+    if (index == -1) return;
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    print('🤖ライフサイクル: $state');
-    if (state == AppLifecycleState.inactive) {
-      // 次回起動時につづきから編集（レジューム）できるようにオートセーブする
-      // .pausedや.detachedはタスクビューから終了させたとき発動しなかったので.inactiveにした
-      saveMessagesForResume(_messages);
-    }
-  }
-
-  void _addMessage(types.Message message) {
+    final updatedMessage = (_messages[index]).copyWith(status: types.Status.seen);
     setState(() {
-      _messages.insert(0, message);
+      _messages[index] = updatedMessage;
     });
+  }
+
+  /// 連続再生のとき一度消したメッセージを表示しなおす処理。[_playerKun]にメッセージを貸して、ここに返ってくることで表現した。
+  void _handleReturnedMessageFromReplayer(types.Message received) {
+    print('😂メッセージID: ${received.id}、おかえり…！');
+    _addMessage(received);
+
+    // 安易な発想で実装: 左下の入力中の話者のアイコンも自動的に切り替わったら素敵でしょう？
+    if (received.author.imageUrl != null && received.author.id == _user.id) {
+      final updatedUser = (_user).copyWith(imageUrl: received.author.imageUrl);
+      setState(() {
+        _user = updatedUser;
+      });
+    }
   }
 
   // 画面左下の添付ボタンで動き出す関数.
@@ -510,9 +471,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   void _deleteMessage(String messageId) {
     final index = _messages.indexWhere((element) => element.id == messageId);
-    setState(() {
-      _messages.removeAt(index);
-    });
+    if (index != -1) {
+      setState(() {
+        _messages.removeAt(index);
+      });
+    }
     print('$messageIdを削除しました👻');
   }
 
@@ -682,50 +645,37 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     });
   }
 
-  // プロジェクトのエクスポート.
-  void _showProjectExportView() {
-    final exportingText = jsonEncode(_messages);
-
-    showDialog<String>(
-      context: context,
-      builder: (_) => AlternateOfKakidashi(
-        whatYouWantShow: exportingText,
-        whatYouWantSetTitle: 'はいっ、書き出した！🤔',
-        whatWillFileExtensionBe: 'zrproj',
-      ),
-    );
-    // 3MBを超えるような長大プロジェクトの書き出しには2sec～時間がかかる。jsonEncodeは120ms程度だったのでUI処理が大半を占めてそう
-    // AlternateOfKakidashiでいきなり表示せず非同期にsetStateするようにすれば高速化するかも。statefulWidgetへの変更が必要なので他のUIを考えたほうが楽かも
+  /// プロジェクトのエクスポート
+  void _exportProject() {
+    exportProject(_messages);
   }
 
-  // テキストとしてエクスポート.
-  void _showTextExportView() {
-    final exportingText = makeText(_messages);
-
-    // ↓async関数にする場合if(mounted)が必要になるかも.
-    showDialog<String>(
-      context: context,
-      builder: (_) => AlternateOfKakidashi(
-        whatYouWantShow: exportingText,
-        whatYouWantSetTitle: 'はいっ、書き出した！🤔',
-        whatWillFileExtensionBe: 'txt',
-      ),
-    );
+  /// VOICEVOX本家エディタと互換性のあるテキストをエクスポート
+  void _exportCompatibleText() {
+    exportCompatibleText(_messages);
   }
 
-  // プロジェクトのインポート。ノリで作ってしまったが絶対あぶない動き方。ヤバイ火遊び🎩🧢.
+  // プロジェクトのインポート
   void _letsImportProject() async {
-    final whatYouInputted = await showEditingDialog(context, 'ずんだ');
-    // ↕時間経過あり.
-    final updatedMessages = combineMessagesFromJson(whatYouInputted, _messages);
-    if (updatedMessages == _messages) {
-      await Fluttertoast.showToast(msg: '😿これは.zrprojではありません！\n: $whatYouInputted');
+    final importedMessages = await importProject();
+    if (importedMessages == null) {
       return;
     }
+    importedMessages.addAll(_messages); // 既存のメッセージに連結する
     setState(() {
-      _messages = updatedMessages;
+      _messages = importedMessages;
     });
     await Fluttertoast.showToast(msg: '😹インポートに成功しました！！！');
+  }
+
+  /// 読み方辞書に遷移
+  void _showTextDictionaryEditPage() {
+    Navigator.push(context, MaterialPageRoute(builder: (context) => const TextDictionaryEditPage()));
+  }
+
+  /// 設定画面に遷移
+  void _showSettingsPage() {
+    Navigator.push(context, MaterialPageRoute(builder: (context) => const SettingsPage()));
   }
 
   void _handleHamburgerPressed() {
@@ -733,10 +683,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       context: context,
       builder: (_) => HamburgerMenuForChat(
         onDeleteAllMessagesPressed: _deleteAllMessages,
-        onExportProjectPressed: _showProjectExportView,
-        onExportAsTextPressed: _showTextExportView,
+        onExportProjectPressed: _exportProject,
+        onExportAsTextPressed: _exportCompatibleText,
         onImportProjectPressed: _letsImportProject,
-        onEditTextDictionaryPressed: () => showDictionaryEditPage(context),
+        onEditTextDictionaryPressed: _showTextDictionaryEditPage,
+        onShowSettingsPagePressed: _showSettingsPage,
       ),
     );
   }
