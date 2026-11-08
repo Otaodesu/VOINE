@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -143,30 +142,20 @@ class _TextDictionaryEditPageState extends State<TextDictionaryEditPage> {
   } // 果たしてこの青線推奨の順番が見やすいんでしょうか🤔.
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    theme: Theme.of(context),
-    //『【Flutter】Androidでフォントが中華フォントになってしまう問題の原因と解決方法』
-    localizationsDelegates: const [
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    supportedLocales: const [Locale("ja", "JP")],
-    home: Scaffold(
-      appBar: AppBarForTextDictionary(onAddTap: _addNewItem, onHamburgerPress: _handleHamburgerPressed),
-      body: Scrollbar(
-        radius: const Radius.circular(10),
-        child: ListView.builder(
-          itemCount: beforeControllers.length,
-          itemBuilder: (context, index) => Row(
-            children: [
-              const SizedBox(width: 15), // 画面左端の余白はここ.
-              Expanded(child: TextFormField(controller: beforeControllers[index])),
-              const Icon((Icons.navigate_next_rounded)),
-              Expanded(child: TextFormField(controller: afterControllers[index])),
-              IconButton(onPressed: () => _deleteItem(index), icon: const Icon(Icons.delete_rounded)),
-            ],
-          ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBarForTextDictionary(onAddTap: _addNewItem, onHamburgerPress: _handleHamburgerPressed),
+    body: Scrollbar(
+      radius: const Radius.circular(10),
+      child: ListView.builder(
+        itemCount: beforeControllers.length,
+        itemBuilder: (context, index) => Row(
+          children: [
+            const SizedBox(width: 15), // 画面左端の余白はここ.
+            Expanded(child: TextFormField(controller: beforeControllers[index])),
+            const Icon((Icons.navigate_next_rounded)),
+            Expanded(child: TextFormField(controller: afterControllers[index])),
+            IconButton(onPressed: () => _deleteItem(index), icon: const Icon(Icons.delete_rounded)),
+          ],
         ),
       ),
     ),

@@ -366,6 +366,11 @@ const voicevoxCharacters = <VoicevoxCharacter>[
     characterId: 'cc7baa71-6c74-4399-803b-b60576176a08',
     styles: [VoiceStyle(name: 'つぼみ', styleId: 126, vvmName: '24.vvm')],
   ),
+  VoicevoxCharacter(
+    name: 'ブイブイ・コバコ',
+    characterId: '0d1745d9-ba28-4bf1-b792-3e670ee980ee',
+    styles: [VoiceStyle(name: 'ノーマル', styleId: 127, vvmName: '25.vvm')],
+  ),
 
   // ここからVOICEVOX Nemoの話者
   VoicevoxCharacter(

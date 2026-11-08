@@ -1,18 +1,13 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:mime/mime.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import 'audio_query_editor/audio_query_editor.dart';
@@ -215,30 +210,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       context: context,
       builder: (BuildContext context) => CharacterSelectSheet(
         onAttachPhotoPressed: _handleImageSelection,
-        onAttachFilePressed: _handleFileSelection,
         onCharacterPressed: (types.User selectedSpeaker) {
           _handleCharacterSelection(whoAmI: selectedSpeaker);
         },
       ),
     );
-  }
-
-  void _handleFileSelection() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.any);
-
-    if (result != null && result.files.single.path != null) {
-      final message = types.FileMessage(
-        author: _user,
-        createdAt: 0,
-        id: const Uuid().v4(),
-        mimeType: lookupMimeType(result.files.single.path!),
-        name: result.files.single.name,
-        size: result.files.single.size,
-        uri: result.files.single.path!,
-      );
-
-      _addMessage(message);
-    }
   }
 
   void _handleImageSelection() async {
@@ -350,58 +326,20 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   void _handleMessageTap(BuildContext _, types.Message message) async {
-    if (message is types.FileMessage) {
-      var localPath = message.uri;
-
-      if (message.uri.startsWith('http')) {
-        try {
-          final index = _messages.indexWhere((element) => element.id == message.id); // Idからメッセージの位置を逆引きしてる.
-          final updatedMessage = (_messages[index] as types.FileMessage).copyWith(
-            isLoading: true,
-          ); // 特定のプロパティだけ上書きしつつコピーしてる.
-
-          setState(() {
-            _messages[index] = updatedMessage; // これできるのかよ！🤯コロンブスの卵というかなんというか.
-          });
-
-          final client = http.Client();
-          final request = await client.get(Uri.parse(message.uri));
-          final bytes = request.bodyBytes;
-          final documentsDir = (await getApplicationDocumentsDirectory()).path;
-          localPath = '$documentsDir/${message.name}';
-
-          if (!File(localPath).existsSync()) {
-            final file = File(localPath);
-            await file.writeAsBytes(bytes);
-          }
-        } finally {
-          final index = _messages.indexWhere((element) => element.id == message.id);
-          final updatedMessage = (_messages[index] as types.FileMessage).copyWith(isLoading: null);
-
-          setState(() {
-            _messages[index] = updatedMessage;
-          });
-        }
-      }
-      await OpenFilex.open(localPath);
-    } else if (message is types.TextMessage) {
+    if (message is types.TextMessage) {
       print('ふきだしタップを検出。メッセージIDは${message.id}。再再生してみます！');
       _letsStartAudioQueryEditor(message.id);
       final isWavStillPlayable = await _playerKun.replayFromMessage(message, willWait: false); // 再生してみて成否を取得.
       if (!isWavStillPlayable) {
-        if (message.status == types.Status.sending) {
-          await Fluttertoast.showToast(msg: 'まだ合成中です🤔');
-        } else {
-          // 再合成するためにsendingのマークをつけてdaemonに見つけてもらう
-          final updatedMessage = (message).copyWith(status: types.Status.sending);
-          final index = _messages.indexWhere(((element) => element.id == message.id));
-          if (index == -1) {
-            return;
-          }
-          setState(() {
-            _messages[index] = updatedMessage;
-          });
-        }
+        // 再合成する！
+        final updatedMessage = (message).copyWith(status: types.Status.sending);
+        final index = _messages.indexWhere(((element) => element.id == message.id));
+        if (index == -1) return;
+        setState(() {
+          _messages[index] = updatedMessage;
+        });
+        // 割り込んで優先的に生成してもらう
+        await _synthesizerChan.interruptSynthesize(messageId: message.id);
       }
     }
   }
@@ -412,7 +350,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       return;
     }
     await Future.delayed(Duration(milliseconds: 100)); // 演出。ダイアログの表示が高速すぎてなんか違和感があったため
-    // ignore: use_build_context_synchronously
+    if (!mounted) return;
     final result = await showMessageRewriteDialog(initialText: message.text, context: context); // ↕時間経過あり
     if (result == '' || result == message.text) {
       return;
@@ -726,6 +664,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       groupMessagesThreshold: 999999999,
       user: _user,
       theme: DefaultChatTheme(
+        seenIcon: Icon(Icons.skip_next_rounded, size: 16, color: Colors.green.shade600),
         primaryColor: Colors.green.shade600,
         attachmentButtonMargin: EdgeInsets.fromLTRB(4, 0, 0, 0),
         attachmentButtonIcon: _user.imageUrl == null

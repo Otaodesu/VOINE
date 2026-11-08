@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../message_synthesizer/chunk_duration_preference.dart';
 
+/// メモ
+/// ストリーミング音声合成をオフにするには、チャンクサイズに極端に大きな値(1時間)を設定します。
+/// loadChunkDurationSetting()で読み出したDurationがどのような値でも対応できるようにする必要があります。
+/// デフォルトのチャンクサイズは800msです。
+
 /// チャンクサイズの設定を変更できるカード
 class ChunkDurationCard extends StatefulWidget {
   const ChunkDurationCard({super.key});
@@ -11,7 +16,14 @@ class ChunkDurationCard extends StatefulWidget {
 }
 
 class _ChunkDurationCardState extends State<ChunkDurationCard> {
-  int _chunkMilliseconds = 300;
+  static const int _defaultChunkMs = 800;
+  static const int _minChunkMs = 400;
+  static const int _maxChunkMs = 2000;
+  static const int _offDurationMs = 3600000; // 1時間 (オフ扱い)
+
+  int _chunkMilliseconds = _defaultChunkMs;
+
+  bool get _isStreamingEnabled => _chunkMilliseconds <= _maxChunkMs;
 
   void _saveChunkDuration(int chunkMilliseconds) {
     saveChunkDurationSetting(Duration(milliseconds: chunkMilliseconds));
@@ -39,44 +51,52 @@ class _ChunkDurationCardState extends State<ChunkDurationCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('ストリーミング音声合成のチャンクサイズ', style: TextStyle(fontWeight: FontWeight.bold)),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '$_chunkMilliseconds ms',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+            // ストリーミング音声合成 オン/オフ スイッチ
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('ストリーミング音声合成', style: TextStyle(fontWeight: FontWeight.bold)),
+              value: _isStreamingEnabled,
+              onChanged: (bool enabled) {
+                final newMs = enabled ? _defaultChunkMs : _offDurationMs;
+                setState(() => _chunkMilliseconds = newMs);
+                _saveChunkDuration(newMs);
+              },
+              subtitle: Text('発話開始までの待ち時間を大幅に短縮します。', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+            ),
+
+            if (_isStreamingEnabled) ...[
+              const Divider(),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('チャンクサイズ', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '$_chunkMilliseconds ms',
+                      style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onPrimary),
                     ),
                   ),
-                ),
-              ],
-            ),
-            Slider(
-              min: 100,
-              max: 5000,
-              divisions: 49, // 100ms刻み
-              value: _chunkMilliseconds.toDouble(),
-              onChanged: (value) {
-                setState(() {
-                  _chunkMilliseconds = value.round();
-                });
-              },
-              onChangeEnd: (value) {
-                _saveChunkDuration(value.round());
-              },
-            ),
-            Text(
-              '音声が途切れる場合は、チャンクサイズを大きくしてください。\nただし、発話開始までの時間が長くなります。',
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-            ),
+                ],
+              ),
+              Slider(
+                min: _minChunkMs.toDouble(),
+                max: _maxChunkMs.toDouble(),
+                divisions: (_maxChunkMs - _minChunkMs) ~/ 200, // 200ms刻み (9分割)
+                value: _chunkMilliseconds.clamp(_minChunkMs, _maxChunkMs).toDouble(),
+                onChanged: (value) => setState(() => _chunkMilliseconds = value.round()),
+                onChangeEnd: (value) => _saveChunkDuration(value.round()),
+              ),
+              Text(
+                'チャンクサイズを小さくすると待ち時間が短縮されます。\n音声が途切れる場合はチャンクサイズを大きくしてください。',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+            ],
           ],
         ),
       ),

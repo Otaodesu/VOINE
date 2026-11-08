@@ -25,5 +25,6 @@ const Map<String, String> vvmNameToDownloadUrl = {
   '22.vvm': 'https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.0/22.vvm',
   '23.vvm': 'https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.0/23.vvm',
   '24.vvm': 'https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.0/24.vvm',
+  '25.vvm': 'https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/25.vvm',
   'n0.vvm': 'https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.0/n0.vvm',
 };

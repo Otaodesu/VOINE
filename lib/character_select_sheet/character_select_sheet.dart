@@ -14,15 +14,9 @@ import 'user_icon.dart';
 
 /// 話者を選択するリストのウィジェット。拡張性を高めるためにmainから分離した
 class CharacterSelectSheet extends StatefulWidget {
-  const CharacterSelectSheet({
-    super.key,
-    required this.onAttachPhotoPressed,
-    required this.onAttachFilePressed,
-    required this.onCharacterPressed,
-  });
+  const CharacterSelectSheet({super.key, required this.onAttachPhotoPressed, required this.onCharacterPressed});
 
   final VoidCallback onAttachPhotoPressed;
-  final VoidCallback onAttachFilePressed;
   final void Function(types.User) onCharacterPressed;
 
   @override
@@ -144,16 +138,6 @@ class _CharacterSelectSheetState extends State<CharacterSelectSheet> {
           widget.onAttachPhotoPressed();
         },
         child: const Align(alignment: AlignmentDirectional.centerStart, child: Text('Photo')),
-      ),
-    );
-
-    flatList.add(
-      TextButton(
-        onPressed: () {
-          Navigator.pop(context);
-          widget.onAttachFilePressed();
-        },
-        child: const Align(alignment: AlignmentDirectional.centerStart, child: Text('File')),
       ),
     );
 

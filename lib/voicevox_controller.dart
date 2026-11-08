@@ -144,14 +144,11 @@ class VoicevoxFlutterController {
   }
 
   /// AudioQuery から音声の総尺（Duration）を取得する
-  Future<Duration?> audioQueryToAudioDuration({required AudioQuery audioQuery, required int styleId}) async {
+  Future<Duration> audioQueryToAudioDuration({required AudioQuery audioQuery}) async {
     await _initializationCompleter.future;
-    final couldLoad = await _prepareModel(styleId: styleId);
-    if (!couldLoad) {
-      return null;
-    }
+
     final encodedJson = jsonEncode(audioQuery.toJson());
-    return await _voicevoxFlutter.audioQueryToAudioDuration(audioQuery: encodedJson, styleId: styleId);
+    return await _voicevoxFlutter.audioQueryToAudioDuration(audioQuery: encodedJson);
   }
 
   // 必要なVVMモデルを探してロードする関数。モデルが必要になる前に実行すること。モデルが未ダウンロードのときにfalseを返すのでうまく対処すること。

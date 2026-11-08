@@ -12,7 +12,6 @@ import 'audio_handler.dart';
 import 'chunk_duration_preference.dart';
 
 /// シークバーが動かない: デバッグモードだと再生位置の取得が1曲目しか正常に動かない。flutter run --releaseだと取得までは正しく動くつもりでいる
-/// TODO: 一時停止→再開のあたりでバグる
 class MessageSynthesizer {
   MessageSynthesizer({
     required this.updateMessageToSent,
@@ -40,14 +39,18 @@ class MessageSynthesizer {
   bool _isDisposed = false;
 
   /// 再生完了を待機するためのCompleter. シークや別のメッセージの読み上げをしたいときには.completeにして生成を強制停止させる
-  Completer<void>? _playCompleter;
+  Completer<void> _playCompleter = Completer()..complete;
 
-  /// 現在合成・再生中のメッセージID
+  /// 現在合成・再生中のメッセージID。nullにするとスキップ/巻き戻しができなくなる
   String? _currentMessageId;
 
   /// 次に生成するメッセージIDを入れて予約する
   String? _nextMessageId;
   Duration _nextSeekOffset = Duration.zero;
+
+  /// .startPlayerFromStream では .resumePlayer ができず無音になる。
+  /// WorkAround: 常に位置をここにコピーしておいて再開時にはその地点からシークしたことにする
+  Duration _playbackPosition = Duration.zero;
 
   void _initialize() async {
     _audioHandler = await initAudioService();
@@ -62,53 +65,49 @@ class MessageSynthesizer {
     unawaited(_mainLoop());
   }
 
+  /// 生成するメッセージを決める
   Future<void> _mainLoop() async {
     while (!_isDisposed) {
-      // 次に生成するものが決まっていなければセットしていく
-      if (_nextMessageId == null) {
-        // 表示上の上から順（リストの末尾から先頭方向）に未合成メッセージを探す
+      // これから生成するメッセージIDとシークオフセットを決める
+      final String targetMessageId;
+      final Duration targetSeekOffset;
+
+      if (_nextMessageId != null) {
+        // 次に生成するものが決まっていればそれにする
+        targetMessageId = _nextMessageId!;
+        targetSeekOffset = _nextSeekOffset;
+        _nextMessageId = null; // 無限ループ防止
+        _nextSeekOffset = Duration.zero;
+      } else {
+        // 決まっていなければチャット画面での上から順（リストの末尾から[0]方向）に未合成メッセージを探す
         final sendingMessageIndex = messages.lastIndexWhere((element) => element.status == types.Status.sending);
-        if (sendingMessageIndex == -1) {
-          // 見つからなければ新着メッセージが来るまでループする
+        if (sendingMessageIndex != -1) {
+          targetMessageId = messages[sendingMessageIndex].id;
+          targetSeekOffset = Duration.zero;
+        } else {
+          // それも見つからなかったら新着メッセージが来るまで無限ループする
           await Future.delayed(Duration(seconds: 1));
           continue;
-        } else {
-          _nextMessageId = messages[sendingMessageIndex].id;
-          _nextSeekOffset = Duration.zero;
         }
       }
 
-      _currentMessageId = _nextMessageId;
-      final currentSeekOffset = _nextSeekOffset;
+      _currentMessageId = targetMessageId;
 
-      _nextMessageId = null;
-      _nextSeekOffset = Duration.zero;
-
-      final targetMessageIndex = messages.indexWhere((element) => element.id == _currentMessageId);
-
+      final targetMessageIndex = messages.indexWhere((element) => element.id == targetMessageId);
       if (targetMessageIndex == -1) {
+        print('😇生成キャンセルしてからここに来るまでにメッセージが削除されたパターン');
         continue;
       }
 
       final targetMessage = messages[targetMessageIndex];
+
       if (targetMessage is! types.TextMessage) {
         // 画像メッセージなどのときは生成できないので生成したことにしてスキップする
-        updateMessageToSeen(_currentMessageId!);
+        updateMessageToSeen(targetMessageId);
         continue;
       }
 
-      await _synthesisTextMessage(message: targetMessage, seekOffset: currentSeekOffset);
-
-      // 次に再生するIDが決まっていなければセットする
-      if (_nextMessageId == null) {
-        final index = messages.indexWhere((element) => element.id == _currentMessageId);
-        if (index == -1 || index == 0) {
-          continue;
-        }
-        // 0に向かって進む
-        _nextMessageId = messages[index - 1].id; // see you next time.
-        _nextSeekOffset = Duration.zero;
-      }
+      await _synthesisTextMessage(message: targetMessage, seekOffset: targetSeekOffset);
     }
   }
 
@@ -128,10 +127,10 @@ class MessageSynthesizer {
       return;
     }
 
-    final totalDuration = await voicevoxInstance.audioQueryToAudioDuration(audioQuery: audioQuery, styleId: styleId);
+    final totalDuration = await voicevoxInstance.audioQueryToAudioDuration(audioQuery: audioQuery);
 
-    if (totalDuration == null) {
-      updateMessageToError(targetId);
+    // すでにキャンセルされていたら通知パネルの曲情報を古い情報で更新しないように回避する
+    if (_playCompleter.isCompleted == true) {
       return;
     }
 
@@ -159,11 +158,6 @@ class MessageSynthesizer {
 
     if (stream == null) {
       updateMessageToError(targetId);
-      await Fluttertoast.showToast(msg: 'エラー: 音声モデルが必要です');
-      return;
-    }
-
-    if (!_isMessageAlive(targetId)) {
       return;
     }
 
@@ -176,7 +170,7 @@ class MessageSynthesizer {
     try {
       await for (final chunk in stream) {
         /// このメッセージが生成される条件から外れたら同時に動かないように停止する
-        if (_playCompleter != null && _playCompleter!.isCompleted == true) {
+        if (_playCompleter.isCompleted == true) {
           break;
         }
 
@@ -205,24 +199,24 @@ class MessageSynthesizer {
         chunksHolder.add(chunk);
       }
     } catch (error) {
-      await Fluttertoast.showToast(msg: 'エラー: $error');
+      await Fluttertoast.showToast(msg: '生成エラー: $error');
       updateMessageToError(message.id);
       return;
     }
 
     // 途中でキャンセルされていない場合は生成が完了したのでステータスをsentに更新してもらう
-    if (_playCompleter != null && _playCompleter!.isCompleted == false) {
+    if (_playCompleter.isCompleted == false) {
       updateMessageToSent(id: targetId, query: audioQuery);
     }
 
     // 途中でキャンセルされておらず、全領域の生成が完了した場合はWAVキャッシュを保存する
-    if (seekOffset == Duration.zero && _playCompleter != null && _playCompleter!.isCompleted == false) {
+    if (seekOffset == Duration.zero && _playCompleter.isCompleted == false) {
       unawaited(savePcmChunksAsWavCache(audioQuery: audioQuery, pcmChunks: chunksHolder));
     }
 
     // 再生完了もしくは再生のキャンセルを待機する
     // print('👻待機開始');
-    await _playCompleter!.future;
+    await _playCompleter.future; // 関数の中で待っているので早期returnのときここまで来ない。なのでcompleteにする必要がない
     // print('👻再生完了！');
   }
 
@@ -238,35 +232,65 @@ class MessageSynthesizer {
       // print('👻位置は${event.duration}');
 
       // キャンセルのときは即終了する
-      if (_playCompleter != null && _playCompleter!.isCompleted) {
+      if (_playCompleter.isCompleted) {
         return;
       }
 
       final currentPosition = startOffset + event.position;
       _audioHandler.setPosition(position: currentPosition, isPlaying: _soundPlayer.isPlaying, processingState: .ready);
+      _playbackPosition = currentPosition;
 
       if (currentPosition >= totalDuration) {
         await _soundPlayer.stopPlayer();
         _audioHandler.setPlayingOrNot(false);
 
         // 再生完了を通知する
-        if (_playCompleter != null && !_playCompleter!.isCompleted) {
-          _playCompleter!.complete();
+        if (!_playCompleter.isCompleted) {
+          _playCompleter.complete();
         }
       }
     });
   }
 
+  /// ファストパス。現在の生成/再生を中断して優先的に生成する
+  Future<void> interruptSynthesize({required String messageId}) async {
+    if (_currentMessageId == messageId || _nextMessageId == messageId) return; // 連打を無視する
+
+    final index = messages.indexWhere((element) => element.id == messageId);
+    if (index == -1) return;
+
+    final message = messages[index];
+    if (message is! types.TextMessage) return;
+
+    _audioHandler.setPosition(position: Duration.zero, isPlaying: false, processingState: .buffering);
+
+    await _audioHandler.setMusicInfo(
+      id: message.id,
+      textForDisplay: message.text,
+      styleId: message.author.updatedAt ?? 3,
+      artist: '${message.author.firstName}(${message.author.lastName})',
+    );
+
+    await _soundPlayer.stopPlayer();
+
+    _nextMessageId = messageId;
+    _nextSeekOffset = Duration.zero;
+
+    // 進行中の生成もしくは再生をキャンセルする
+    if (!_playCompleter.isCompleted) {
+      _playCompleter.complete();
+    }
+  }
+
   /// 一時停止
   Future<void> _pause() async {
-    await _soundPlayer.pausePlayer();
+    await _soundPlayer.stopPlayer();
     _audioHandler.setPlayingOrNot(false);
   }
 
   /// 再生の再開
   Future<void> _resume() async {
-    await _soundPlayer.resumePlayer();
-    _audioHandler.setPlayingOrNot(true);
+    await _seek(_playbackPosition);
   }
 
   /// シーク
@@ -280,8 +304,8 @@ class MessageSynthesizer {
     _nextSeekOffset = seekTo;
 
     // 進行中の生成もしくは再生をキャンセルする
-    if (_playCompleter != null && !_playCompleter!.isCompleted) {
-      _playCompleter!.complete();
+    if (!_playCompleter.isCompleted) {
+      _playCompleter.complete();
     }
   }
 
@@ -316,20 +340,18 @@ class MessageSynthesizer {
     await _soundPlayer.stopPlayer();
     _audioHandler.setPosition(position: Duration.zero, isPlaying: false, processingState: .buffering);
 
-    final styleId = nextMessage.author.updatedAt ?? 3;
-
     await _audioHandler.setMusicInfo(
       id: nextMessage.id,
       textForDisplay: nextMessage.text,
-      styleId: styleId,
+      styleId: nextMessage.author.updatedAt ?? 3,
       artist: '${nextMessage.author.firstName}(${nextMessage.author.lastName})',
     );
 
     _nextMessageId = nextMessage.id;
     _nextSeekOffset = Duration.zero;
 
-    if (_playCompleter != null && !_playCompleter!.isCompleted) {
-      _playCompleter!.complete();
+    if (!_playCompleter.isCompleted) {
+      _playCompleter.complete();
     }
   }
 
@@ -380,8 +402,8 @@ class MessageSynthesizer {
     _nextMessageId = prevMessage.id;
     _nextSeekOffset = Duration.zero;
 
-    if (_playCompleter != null && !_playCompleter!.isCompleted) {
-      _playCompleter!.complete();
+    if (!_playCompleter.isCompleted) {
+      _playCompleter.complete();
     }
   }
 
@@ -390,13 +412,9 @@ class MessageSynthesizer {
     _audioHandler.setIdle();
   }
 
-  bool _isMessageAlive(String id) {
-    return messages.any((element) => element.id == id);
-  }
-
   Future<void> dispose() async {
     await _progressSubscription?.cancel();
-    if (_playCompleter != null && !_playCompleter!.isCompleted) _playCompleter!.complete();
+    if (!_playCompleter.isCompleted) _playCompleter.complete();
     if (_soundPlayer.isOpen()) {
       await _soundPlayer.closePlayer();
     }
