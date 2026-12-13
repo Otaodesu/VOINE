@@ -1,13 +1,14 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+// WORKAROUND: flutter_chat_ui が material_ui に未対応のため、旧 MaterialLocalizations 用の delegate を読み込む
+import 'package:flutter_localizations/flutter_localizations.dart' as legacy_l10n;
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import 'audio_query_editor/audio_query_editor.dart';
@@ -40,11 +41,11 @@ class MyApp extends StatelessWidget {
   const MyApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    // 『【Flutter】Androidでフォントが中華フォントになってしまう問題の原因と解決方法』
-    localizationsDelegates: const [
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
+    // Androidで中華フォントになってしまうのを回避する
+    localizationsDelegates: [
+      ...GlobalMaterialLocalizations.delegates,
+      // WORKAROUND: flutter_chat_ui が material_ui に移行するまで、新旧両方の MaterialLocalizations を提供する
+      ...legacy_l10n.GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: const [Locale('ja', 'JP')],
     theme: zundaGreenTheme,

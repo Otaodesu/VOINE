@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// アプリ全体の色を一括指定するぞという意気込み。(seedColor: Colors.green)で自動生成すると全体的に緑がかった感じで好みではないので結局個別に指定することに…
 final zundaGreenTheme = ThemeData(

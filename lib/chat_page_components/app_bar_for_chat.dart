@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // 本家のchat.dartを見た。mainがスッキリしていい感じ。なんていう書き方かは知らん.
 // TapとPressには明確な使い分けがある的な記載を見たような見てないような….

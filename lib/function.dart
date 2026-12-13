@@ -60,10 +60,10 @@ Future<void> exportCompatibleText(List<types.Message> messages) async {
 // 長文を分割する関数。RAM6GBの端末では470文字前後でクラッシュした (モデルのオンデマンド読み込み改造後) 快適な分割方法は要研究.
 Future<List<String>> splitTextIfLong(String text) async {
   // 分割したい位置に改行を追加しておく.
-  text = text.replaceAll('。', '。\n'); // 句点で改行する。.
+  final lineBrokeText = text.replaceAll('。', '。\n'); // 句点で改行する。.
   // text = text.replaceAll(RegExp(r'\. '), '.\n'); // ピリオドで改行する。小数点や "Mr. Ohtani" の考慮が必要.
 
-  final splittedTexts = text.split('\n');
+  final splitTexts = lineBrokeText.split('\n');
 
   // それでも各インデックスが長文の場合、思い切ってカットしてしまう…があえてコメントアウトした。限界にチャレンジしよう！.
   // for (var i = 0; i <= splittedTexts.length - 1; i++) {
@@ -72,13 +72,13 @@ Future<List<String>> splitTextIfLong(String text) async {
   //   }
   // }
 
-  for (var i = splittedTexts.length - 1; i >= 0; i--) {
-    if (splittedTexts[i] == '' || splittedTexts[i] == ' ') {
-      splittedTexts.removeAt(i);
+  for (var i = splitTexts.length - 1; i >= 0; i--) {
+    if (splitTexts[i] == '' || splitTexts[i] == ' ') {
+      splitTexts.removeAt(i);
     }
   }
 
-  return splittedTexts;
+  return splitTexts;
 }
 
 /// 次回起動時にレジュームできるように保存する。たぶんいつ呼び出してもよい。
@@ -167,7 +167,10 @@ AudioQuery? extractAudioQuery({required types.Message message}) {
 
 /// 話者やセリフを変更したときはmetadataに格納したAudioQueryを削除しないと変更前のwavキャッシュが再生されてしまうのでそれ用の関数。そのうちmetadataを他の用途にも悪用…利用するかもしれないので選択的に消す
 Map<String, dynamic>? removeAudioQueryFromMetadata(Map<String, dynamic>? metadata) {
-  return metadata?.remove('query');
+  if (metadata == null) return null;
+  final updatedMetadata = Map<String, dynamic>.from(metadata);
+  updatedMetadata.remove('query');
+  return updatedMetadata;
 }
 
 /// 指定した1つのメッセージをJSONにしてクリップボードに保存する関数。
@@ -244,11 +247,11 @@ Future<void> exportProject(List<types.Message> messages) async {
 Future<List<types.Message>?> importProject() async {
   final String pickedText;
   try {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['zrproj', 'json'],
     ); // 一部端末でDownloadのファイル選択すると例外。選択画面のままデバッグ停止→デバッグ開始でバグる。
-    final path = result!.paths.first!; // ファイルを選択せず戻るとnullなので例外
+    final path = result!.path!; // ファイルを選択せず戻るとnullなので例外
     pickedText = File(path).readAsStringSync(); // テキストファイルでないとき例外
   } catch (e) {
     await Fluttertoast.showToast(msg: '🐸読めません！\n$e');

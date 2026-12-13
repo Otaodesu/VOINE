@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../audio_query_type/audio_query_type.dart';
 import 'accent_rule_graph.dart';

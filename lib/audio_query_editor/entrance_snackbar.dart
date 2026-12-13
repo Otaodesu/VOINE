@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Snackbarの中に表示してAudioQuery編集画面に誘導するためのウィジェット。名前決まらん。バナー広告のようにひょこひょこ表示するからEditorAdvertisingBar？
 class EditorEntranceBar extends StatelessWidget {

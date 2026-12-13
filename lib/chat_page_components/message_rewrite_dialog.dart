@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// キャンセルしたらそのまま返す
 Future<String> showMessageRewriteDialog({required String initialText, required BuildContext context}) async {

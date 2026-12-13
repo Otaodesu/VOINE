@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard;
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:material_ui/material_ui.dart';
 
 // 入力ダイアログ。プロジェクトのインポートとかに使う。『ダイアログでもテキスト入力がしたい』🥰.
 class TextEditingDialog extends StatefulWidget {
@@ -33,8 +33,8 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
     );
 
     try {
-      final result = await FilePicker.platform.pickFiles(); // 一部端末でDownloadのファイル選択すると例外。選択画面のままデバッグ停止→デバッグ開始でバグる。
-      final path = result!.paths.first!; // ファイルを選択せず戻るとnullなので例外
+      final result = await FilePicker.pickFile(); // 一部端末でDownloadのファイル選択すると例外。選択画面のままデバッグ停止→デバッグ開始でバグる。
+      final path = result!.path!; // ファイルを選択せず戻るとnullなので例外
       final contentText = File(path).readAsStringSync(); // テキストファイルでないとき例外
       _controller.text = contentText;
     } catch (e) {

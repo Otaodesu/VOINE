@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DownloadErrorDialog extends StatelessWidget {
   const DownloadErrorDialog({super.key, required this.invokeCascadePop, required this.errorMessage});

@@ -7,6 +7,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 
 import '../audio_query_type/audio_query_type.dart';
 import '../function.dart';
+import '../text_dictionary_editor.dart';
 import '../voicevox_controller.dart';
 import 'audio_handler.dart';
 import 'chunk_duration_preference.dart';
@@ -120,7 +121,11 @@ class MessageSynthesizer {
 
     // AudioQueryの取得または生成
     var audioQuery = extractAudioQuery(message: message);
-    audioQuery ??= await voicevoxInstance.textToAudioQuery(text: message.text, styleId: styleId);
+
+    if (audioQuery == null) {
+      final serif = await convertTextToSerif(message.text); // 読み方辞書を適用する.
+      audioQuery = await voicevoxInstance.textToAudioQuery(text: serif, styleId: styleId);
+    }
 
     if (audioQuery == null) {
       updateMessageToError(targetId);
@@ -169,9 +174,9 @@ class MessageSynthesizer {
     // ストリームの購読開始
     try {
       await for (final chunk in stream) {
-        /// このメッセージが生成される条件から外れたら同時に動かないように停止する
+        /// キャンセルを検出する
         if (_playCompleter.isCompleted == true) {
-          break;
+          return;
         }
 
         if (isFirstChunk) {
@@ -209,14 +214,14 @@ class MessageSynthesizer {
       updateMessageToSent(id: targetId, query: audioQuery);
     }
 
-    // 途中でキャンセルされておらず、全領域の生成が完了した場合はWAVキャッシュを保存する
+    // 先頭から生成して途中でキャンセルされていない場合は音声全体の生成が完了したということなのでWAVキャッシュを保存する
     if (seekOffset == Duration.zero && _playCompleter.isCompleted == false) {
       unawaited(savePcmChunksAsWavCache(audioQuery: audioQuery, pcmChunks: chunksHolder));
     }
 
     // 再生完了もしくは再生のキャンセルを待機する
     // print('👻待機開始');
-    await _playCompleter.future; // 関数の中で待っているので早期returnのときここまで来ない。なのでcompleteにする必要がない
+    await _playCompleter.future; // この待機処理を移動させる場合は早期return時のデッドロックを考慮すること
     // print('👻再生完了！');
   }
 
@@ -225,7 +230,7 @@ class MessageSynthesizer {
     // 既存の購読があればキャンセルして再登録
     await _progressSubscription?.cancel();
 
-    // 一度stopすると再生開始の直前に毎回いるらしい
+    // 一度.stopPlayerすると再生開始の直前に毎回いるらしい
     await _soundPlayer.setSubscriptionDuration(const Duration(milliseconds: 50));
 
     _progressSubscription = _soundPlayer.onProgress?.listen((event) async {

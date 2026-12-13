@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart'; // 🤩🤩🤩🤩🤩.
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // 謎機能「好感度ゲージ」。手動のお気に入り登録ではなく、もっと実態を見るべきだ！とか思ったんです.
